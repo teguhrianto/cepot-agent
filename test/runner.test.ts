@@ -7,6 +7,7 @@ import { COPY } from "../src/agent/copy";
 import { InteractionStore } from "../src/agent/interactions";
 import { MAX_STEPS, TurnRunner } from "../src/agent/runner";
 import { BrandStore } from "../src/brand/store";
+import { ContentItemStore } from "../src/content/store";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
 import { ModelRouter } from "../src/models/router";
@@ -57,6 +58,7 @@ function harness(state: DurableObjectState, script: ScriptedStep[], budget = new
   const history = new HistoryStore(sql);
   const interactions = new InteractionStore(sql, () => NOW);
   const brand = new BrandStore(sql, () => NOW);
+  const content = new ContentItemStore(sql, () => NOW);
   const pack = loadPack("general");
   const { telegram, sent } = fakeTelegram();
   const roles = { chat: [SPEC], writing: [SPEC], background: [SPEC] };
@@ -70,6 +72,8 @@ function harness(state: DurableObjectState, script: ScriptedStep[], budget = new
     history,
     interactions,
     brand,
+    content,
+    ownerId: USER,
     pack,
     now: () => NOW,
     today: () => TODAY,

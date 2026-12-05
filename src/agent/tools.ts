@@ -1,6 +1,7 @@
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import type { BrandPatch, BrandStore } from "../brand/store";
+import type { ContentItemStore } from "../content/store";
 import type { HistoryStore } from "../history/store";
 import type { MemoryScope, MemoryStore } from "../memory/store";
 import type { Pack } from "../packs/types";
@@ -19,6 +20,10 @@ export interface ToolContext {
   pack: Pack;
   /** The single-row brand profile the brand tools read and write. */
   brand: BrandStore;
+  /** Saved content ideas and drafts the content tools read and write. */
+  content: ContentItemStore;
+  /** True only for the owner; `delete_content` is refused for helpers. */
+  isOwner: boolean;
 }
 
 // Llama 3.3 sends scalars as strings. z.coerce.boolean() would turn "false" into true, so map the strings by hand.
@@ -26,9 +31,17 @@ const looseBoolean = z.preprocess((v) => (v === "true" ? true : v === "false" ? 
 
 // Some models send numeric ids as strings ("12"), so ids are coerced.
 const memoryId = z.coerce.number().int().positive().describe("ID memori (angka setelah tanda #)");
+const contentId = z.coerce.number().int().positive().describe("ID konten (angka)");
+
+const contentFormat = z.enum(["carousel", "video", "single"]);
+const contentAngle = z.enum(["storytelling", "soft-sell", "hard-sell"]);
+const contentStatus = z.enum(["idea", "draft", "scheduled", "posted"]);
 
 /** The answer for a missing memory, and for another user's private one (Ruling G). Also used by the turn runner. */
 export const notFound = (id: number) => ({ ok: false as const, error: `Memori #${id} tidak ditemukan` });
+
+/** The answer for a content id that does not exist. */
+const contentNotFound = (id: number) => ({ ok: false as const, error: `Konten #${id} tidak ditemukan` });
 
 export function buildTools(ctx: ToolContext): ToolSet {
   // The only scopes this caller may see or change; the store itself looks memories up by id alone.
@@ -167,6 +180,104 @@ export function buildTools(ctx: ToolContext): ToolSet {
         }
         const profile = ctx.brand.update(changed);
         return { ok: true as const, changed, profile };
+      },
+    }),
+
+    save_idea: tool({
+      description:
+        "Simpan satu ide atau draf konten yang sudah ditulis. Isi format (carousel, video, atau single) dan angle " +
+        "(storytelling, soft-sell, atau hard-sell); pillar dan draft opsional. Setelah tersimpan, tunjukkan id-nya " +
+        "ke pengguna agar bisa dijadwalkan atau ditulis ulang.",
+      inputSchema: z.object({
+        format: contentFormat.describe("Format konten"),
+        angle: contentAngle.describe("Pendekatan penulisan"),
+        pillar: z.string().max(200).optional().describe("Pilar konten, misalnya Produk atau Testimoni"),
+        draft: z.string().max(5000).optional().describe("Isi draf konten"),
+      }),
+      execute: async ({ format, angle, pillar, draft }) => {
+        // The schema requires both, but a direct call may still omit them: store nothing then.
+        if (!format || !angle) return { ok: false as const, error: "Format dan angle konten wajib diisi" };
+        const id = ctx.content.insert({ chatId: ctx.chatId, format, angle, pillar, draft });
+        return { ok: true as const, id };
+      },
+    }),
+
+    list_content: tool({
+      description:
+        "Daftar konten yang tersimpan di chat ini, terbaru dulu tidak — urut dari yang lama. Saring dengan status " +
+        "(idea, draft, scheduled, posted) atau rentang tanggal terjadwal (from/to, YYYY-MM-DD). Pakai sebelum " +
+        "memperbarui, menjadwalkan, atau menghapus untuk mendapatkan id-nya.",
+      inputSchema: z.object({
+        status: contentStatus.optional().describe("Saring berdasarkan status"),
+        from: z.string().max(10).optional().describe("Tanggal terjadwal awal (YYYY-MM-DD)"),
+        to: z.string().max(10).optional().describe("Tanggal terjadwal akhir (YYYY-MM-DD)"),
+      }),
+      execute: async ({ status, from, to }) => ({
+        ok: true as const,
+        items: ctx.content.list({ chatId: ctx.chatId, status, from, to }),
+      }),
+    }),
+
+    update_content: tool({
+      description:
+        "Ubah konten yang sudah tersimpan. Isi hanya field yang berubah; yang kosong dibiarkan. Cari id-nya dengan " +
+        "list_content dulu. Setelah berhasil, tunjukkan perubahan ke pengguna.",
+      inputSchema: z.object({
+        id: contentId,
+        format: contentFormat.optional().describe("Format baru"),
+        angle: contentAngle.optional().describe("Angle baru"),
+        pillar: z.string().max(200).optional().describe("Pilar baru"),
+        draft: z.string().max(5000).optional().describe("Draf baru"),
+      }),
+      execute: async ({ id, format, angle, pillar, draft }) => {
+        if (!ctx.content.get(id)) return contentNotFound(id);
+        const patch: { format?: typeof format; angle?: typeof angle; pillar?: string; draft?: string } = {};
+        if (format !== undefined) patch.format = format;
+        if (angle !== undefined) patch.angle = angle;
+        if (pillar !== undefined) patch.pillar = pillar;
+        if (draft !== undefined) patch.draft = draft;
+        ctx.content.update(id, patch);
+        return { ok: true as const };
+      },
+    }),
+
+    schedule_content: tool({
+      description:
+        "Jadwalkan konten ke tanggal tertentu (YYYY-MM-DD) di kalender internal. Setelah dijadwalkan, konten " +
+        "muncul di /calendar minggu itu. Cari id-nya dengan list_content dulu.",
+      inputSchema: z.object({
+        id: contentId,
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Tanggal terjadwal (YYYY-MM-DD)"),
+      }),
+      execute: async ({ id, date }) => {
+        if (!ctx.content.get(id)) return contentNotFound(id);
+        ctx.content.schedule(id, date);
+        return { ok: true as const };
+      },
+    }),
+
+    mark_posted: tool({
+      description:
+        "Tandai konten yang sudah tayang sebagai posted. Konten yang sudah dijadwalkan jadi keluar dari /calendar " +
+        "tetapi tetap tersimpan. Cari id-nya dengan list_content dulu.",
+      inputSchema: z.object({ id: contentId }),
+      execute: async ({ id }) => {
+        if (!ctx.content.get(id)) return contentNotFound(id);
+        ctx.content.markPosted(id);
+        return { ok: true as const };
+      },
+    }),
+
+    delete_content: tool({
+      description:
+        "Hapus satu konten yang tersimpan. Hanya pemilik yang boleh; bagi helper akan ditolak. Cari id-nya dengan " +
+        "list_content dulu.",
+      inputSchema: z.object({ id: contentId }),
+      execute: async ({ id }) => {
+        if (!ctx.isOwner) return { ok: false as const, error: "Hapus konten hanya untuk pemilik" };
+        if (!ctx.content.get(id)) return contentNotFound(id);
+        ctx.content.remove(id);
+        return { ok: true as const };
       },
     }),
   };

@@ -1,6 +1,7 @@
 import { Agent } from "agents";
 import { BrandStore } from "../brand/store";
 import { parseConfig, type CepotConfig } from "../config";
+import { ContentItemStore } from "../content/store";
 import { runMigrations } from "../db/migrations";
 import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
@@ -85,6 +86,7 @@ export class CepotAgent extends Agent<Env> {
   private readonly interactions: InteractionStore;
   private readonly usage: UsageStore;
   private readonly brand: BrandStore;
+  private readonly content: ContentItemStore;
   private readonly onboarding: OnboardingStore;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -97,6 +99,7 @@ export class CepotAgent extends Agent<Env> {
     this.interactions = new InteractionStore(sql, now);
     this.usage = new UsageStore(sql, now);
     this.brand = new BrandStore(sql, now);
+    this.content = new ContentItemStore(sql, now);
     this.onboarding = new OnboardingStore(sql);
     // A stored pack (set by `/packs`) is authoritative across restarts; otherwise adopt the configured one.
     const storedPack = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'pack'").toArray()[0]?.value;
@@ -633,6 +636,8 @@ export class CepotAgent extends Agent<Env> {
       interactions: this.interactions,
       pack: this.pack,
       brand: this.brand,
+      content: this.content,
+      ownerId: this.cfg.ownerId,
       now: () => this.d.now(),
       // The person's calendar day, in WIB.
       today: () => new Date(this.d.now() + WIB_OFFSET_MS).toISOString().slice(0, 10),

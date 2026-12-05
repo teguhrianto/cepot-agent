@@ -5,6 +5,7 @@ import type { z } from "zod";
 import type { CepotAgent } from "../src/agent/cepot-agent";
 import { buildTools, PAUSING_TOOLS } from "../src/agent/tools";
 import { BrandStore } from "../src/brand/store";
+import { ContentItemStore } from "../src/content/store";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
 import { loadPack } from "../src/packs/registry";
@@ -17,14 +18,24 @@ const USER = 7;
 
 type Tools = ReturnType<typeof buildTools>;
 
-function withTools(fn: (tools: Tools, memory: MemoryStore, sql: SqlStorage) => Promise<void>, updateId?: number): Promise<void> {
+function withTools(
+  fn: (tools: Tools, memory: MemoryStore, sql: SqlStorage, content: ContentItemStore) => Promise<void>,
+  updateId?: number,
+  isOwner = true,
+): Promise<void> {
   return runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
     const sql = state.storage.sql;
     const memory = new MemoryStore(sql, () => NOW);
     const history = new HistoryStore(sql);
     const brand = new BrandStore(sql, () => NOW);
+    const content = new ContentItemStore(sql, () => NOW);
     const pack = loadPack("umroh-consultant");
-    await fn(buildTools({ chatId: CHAT, fromId: USER, memory, history, updateId, pack, brand }), memory, sql);
+    await fn(
+      buildTools({ chatId: CHAT, fromId: USER, memory, history, updateId, pack, brand, content, isOwner }),
+      memory,
+      sql,
+      content,
+    );
   });
 }
 
@@ -38,17 +49,23 @@ async function run(tools: Tools, name: string, input: unknown): Promise<unknown>
 const schemaOf = (tools: Tools, name: string) => tools[name]!.inputSchema as unknown as z.ZodType;
 
 describe("tools", () => {
-  it("exposes the nine tools and marks the pausing ones", () =>
+  it("exposes the fifteen tools and marks the pausing ones", () =>
     withTools(async (tools) => {
       expect(Object.keys(tools).sort()).toEqual(
         [
           "ask_user",
+          "delete_content",
           "forget",
           "get_brand_profile",
+          "list_content",
+          "mark_posted",
           "remember",
+          "save_idea",
+          "schedule_content",
           "search_history",
           "search_memory",
           "update_brand_profile",
+          "update_content",
           "update_memory",
           "use_skill",
         ].sort(),
@@ -68,6 +85,12 @@ describe("tools", () => {
         "use_skill",
         "get_brand_profile",
         "update_brand_profile",
+        "save_idea",
+        "list_content",
+        "update_content",
+        "schedule_content",
+        "mark_posted",
+        "delete_content",
       ]) {
         expect(typeof tools[name]!.execute).toBe("function");
       }
@@ -239,4 +262,109 @@ describe("tools", () => {
       const got = (await run(tools, "get_brand_profile", {})) as { profile: { story: string; audience: string } };
       expect(got.profile).toMatchObject({ story: "S", audience: "A" });
     }));
+
+  describe("content tools", () => {
+    it("save_idea stores an idea and returns its id", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const res = (await run(tools, "save_idea", { format: "carousel", angle: "storytelling", pillar: "Produk", draft: "Tiga alasan" })) as {
+          ok: boolean;
+          id: number;
+        };
+        expect(res.ok).toBe(true);
+        expect(content.get(res.id)).toMatchObject({
+          chatId: CHAT,
+          format: "carousel",
+          angle: "storytelling",
+          pillar: "Produk",
+          draft: "Tiga alasan",
+          status: "idea",
+        });
+      }));
+
+    it("save_idea without a format errors and stores nothing", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const res = (await run(tools, "save_idea", { angle: "storytelling" })) as { ok: boolean; error: string };
+        expect(res.ok).toBe(false);
+        expect(res.error).toBeTruthy();
+        expect(content.list({ chatId: CHAT })).toHaveLength(0);
+      }));
+
+    it("list_content returns the chat's items and filters by status", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const a = content.insert({ chatId: CHAT, format: "single", angle: "soft-sell", status: "idea" });
+        content.insert({ chatId: CHAT, format: "video", angle: "hard-sell", status: "posted" });
+        content.insert({ chatId: 999, format: "single", angle: "soft-sell", status: "idea" });
+        const all = (await run(tools, "list_content", {})) as { ok: boolean; items: { id: number }[] };
+        expect(all.ok).toBe(true);
+        expect(all.items.map((i) => i.id)).toEqual([a, a + 1]);
+        const ideas = (await run(tools, "list_content", { status: "idea" })) as { items: { id: number }[] };
+        expect(ideas.items.map((i) => i.id)).toEqual([a]);
+      }));
+
+    it("update_content patches fields; a missing id errors", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const id = content.insert({ chatId: CHAT, format: "single", angle: "soft-sell", draft: "awal" });
+        const res = (await run(tools, "update_content", { id, draft: "baru", pillar: "Testimoni" })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(content.get(id)).toMatchObject({ draft: "baru", pillar: "Testimoni", format: "single" });
+        expect(await run(tools, "update_content", { id: 4242, draft: "x" })).toEqual({
+          ok: false,
+          error: "Konten #4242 tidak ditemukan",
+        });
+      }));
+
+    it("schedule_content sets the date; a missing id errors", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const id = content.insert({ chatId: CHAT, format: "carousel", angle: "storytelling" });
+        const res = (await run(tools, "schedule_content", { id, date: "2026-12-12" })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(content.get(id)).toMatchObject({ status: "scheduled", scheduledDate: "2026-12-12" });
+        expect(await run(tools, "schedule_content", { id: 4242, date: "2026-12-12" })).toEqual({
+          ok: false,
+          error: "Konten #4242 tidak ditemukan",
+        });
+      }));
+
+    it("mark_posted moves an item to posted; a missing id errors", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const id = content.insert({ chatId: CHAT, format: "carousel", angle: "storytelling", status: "scheduled", scheduledDate: "2026-12-12" });
+        const res = (await run(tools, "mark_posted", { id })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(content.get(id)).toMatchObject({ status: "posted" });
+        expect(await run(tools, "mark_posted", { id: 4242 })).toEqual({
+          ok: false,
+          error: "Konten #4242 tidak ditemukan",
+        });
+      }));
+
+    it("content ids accept a string", () =>
+      withTools(async (tools) => {
+        expect(schemaOf(tools, "delete_content").safeParse({ id: "12" })).toMatchObject({ success: true, data: { id: 12 } });
+      }));
+
+    it("delete_content removes an item for the owner", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const id = content.insert({ chatId: CHAT, format: "single", angle: "soft-sell" });
+        const res = (await run(tools, "delete_content", { id })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(content.get(id)).toBeNull();
+      }, undefined, true));
+
+    it("delete_content is refused for a helper", () =>
+      withTools(async (tools, _memory, _sql, content) => {
+        const id = content.insert({ chatId: CHAT, format: "single", angle: "soft-sell" });
+        const res = (await run(tools, "delete_content", { id })) as { ok: boolean; error: string };
+        expect(res.ok).toBe(false);
+        expect(res.error).toBeTruthy();
+        expect(content.get(id)).not.toBeNull();
+      }, undefined, false));
+
+    it("delete_content on a missing id errors", () =>
+      withTools(async (tools) => {
+        expect(await run(tools, "delete_content", { id: 4242 })).toEqual({
+          ok: false,
+          error: "Konten #4242 tidak ditemukan",
+        });
+      }, undefined, true));
+  });
 });
