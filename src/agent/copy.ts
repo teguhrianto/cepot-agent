@@ -85,7 +85,8 @@ export const COPY = {
   calendarEmpty: "Belum ada konten terjadwal minggu ini.",
   calendarLine: (date: string, format: string, pillar: string, draft: string) => {
     const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
-    return `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""} — ${escapeHtml(snippet)}`;
+    const head = `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""}`;
+    return snippet ? `${head} — ${escapeHtml(snippet)}` : head;
   },
   modelHeader: "🤖 Model per peran:",
   modelRoleLine: (role: string, specs: string[]) =>
@@ -224,7 +225,8 @@ export const COPY_EN: Copy = {
   calendarEmpty: "No content scheduled this week yet.",
   calendarLine: (date: string, format: string, pillar: string, draft: string) => {
     const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
-    return `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""} — ${escapeHtml(snippet)}`;
+    const head = `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""}`;
+    return snippet ? `${head} — ${escapeHtml(snippet)}` : head;
   },
   modelHeader: "🤖 Model per role:",
   modelRoleLine: (role: string, specs: string[]) =>
