@@ -27,17 +27,17 @@ function insertMessage(state: DurableObjectState, updateId: number, text: string
 function resetToUnmigrated(state: DurableObjectState) {
   const sql = state.storage.sql;
   for (const t of ["messages_fts", "memories_fts"]) sql.exec(`DROP TABLE IF EXISTS ${t}`);
-  for (const t of ["brand_profile", "pending_interactions", "turn_runs", "summaries", "memories", "usage_models", "usage_daily", "settings", "messages", "processed_updates"]) {
+  for (const t of ["brand_profile", "content_items", "pending_interactions", "turn_runs", "summaries", "memories", "usage_models", "usage_daily", "settings", "messages", "processed_updates"]) {
     sql.exec(`DROP TABLE IF EXISTS ${t}`);
   }
   sql.exec("UPDATE schema_version SET version = 0");
 }
 
 describe("migration v2", () => {
-  it("brings the schema to version 5 and is idempotent", async () => {
+  it("brings the schema to version 6 and is idempotent", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(5);
-      expect(runMigrations(state.storage)).toBe(5);
+      expect(runMigrations(state.storage)).toBe(6);
+      expect(runMigrations(state.storage)).toBe(6);
     });
   });
 
@@ -53,7 +53,7 @@ describe("migration v2", () => {
       resetToUnmigrated(state);
       expect(runMigrations(state.storage, [MIGRATIONS[0]!])).toBe(1);
       const id = insertMessage(state, 1, "paspor Bu A");
-      expect(runMigrations(state.storage)).toBe(5);
+      expect(runMigrations(state.storage)).toBe(6);
       expect(ids(state, "SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'paspor'")).toEqual([id]);
     });
   });
