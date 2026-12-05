@@ -185,9 +185,10 @@ export function buildTools(ctx: ToolContext): ToolSet {
 
     save_idea: tool({
       description:
-        "Simpan satu ide atau draf konten yang sudah ditulis. Isi format (carousel, video, atau single) dan angle " +
-        "(storytelling, soft-sell, atau hard-sell); pillar dan draft opsional. Setelah tersimpan, tunjukkan id-nya " +
-        "ke pengguna agar bisa dijadwalkan atau ditulis ulang.",
+        "Simpan satu ide atau draf konten. PANGGIL TOOL INI SEGERA saat pengguna meminta menyimpan/mencatat ide atau draf " +
+        "(mis. 'simpan ide', 'catat', 'save') — jangan hanya mengobrol, bertanya, atau menawarkan pilihan dulu. Ambil format " +
+        "(carousel, video, atau single) dan angle (storytelling, soft-sell, atau hard-sell) dari pesan pengguna; isi pillar dan " +
+        "draft bila ada. Tanya hanya jika format atau angle benar-benar tidak disebut. Setelah tersimpan, tunjukkan id-nya.",
       inputSchema: z.object({
         format: contentFormat.describe("Format konten"),
         angle: contentAngle.describe("Pendekatan penulisan"),
