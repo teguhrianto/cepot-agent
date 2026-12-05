@@ -658,6 +658,7 @@ export class CepotAgent extends Agent<Env> {
       copy: this.copy,
       pack: this.pack,
       brand: this.brand,
+      content: this.content,
       onboarding: this.onboarding,
       now: () => this.d.now(),
     };

@@ -58,6 +58,7 @@ export const COPY = {
     "/memory - lihat memori yang tersimpan\n" +
     "/forget &lt;id&gt; - hapus satu memori\n" +
     "/usage - pemakaian model hari ini\n" +
+    "/calendar - konten terjadwal minggu ini\n" +
     "/model - lihat atau ubah model\n" +
     "/profile - lihat atau ubah profil routing\n" +
     "/packs - lihat atau ubah paket\n" +
@@ -77,6 +78,14 @@ export const COPY = {
   usageModelsHeader: "Per model (token):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
     `• ${escapeHtml(provider)}/${escapeHtml(model)} — ${calls} panggilan · ${tokens} token`,
+
+  // Calendar (HTML)
+  calendarHeader: "📅 Konten terjadwal minggu ini:",
+  calendarEmpty: "Belum ada konten terjadwal minggu ini.",
+  calendarLine: (date: string, format: string, pillar: string, draft: string) => {
+    const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
+    return `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""} — ${escapeHtml(snippet)}`;
+  },
   modelHeader: "🤖 Model per peran:",
   modelRoleLine: (role: string, specs: string[]) =>
     `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,
@@ -187,6 +196,7 @@ export const COPY_EN: Copy = {
     "/memory - see saved memories\n" +
     "/forget &lt;id&gt; - delete one memory\n" +
     "/usage - today's model usage\n" +
+    "/calendar - content scheduled this week\n" +
     "/model - show or change the model\n" +
     "/profile - show or change the routing profile\n" +
     "/packs - show or change the pack\n" +
@@ -206,6 +216,14 @@ export const COPY_EN: Copy = {
   usageModelsHeader: "Per model (tokens):",
   usageModelLine: (provider: string, model: string, calls: number, tokens: number) =>
     `• ${escapeHtml(provider)}/${escapeHtml(model)} — ${calls} calls · ${tokens} tokens`,
+
+  // Calendar (HTML)
+  calendarHeader: "📅 Content scheduled this week:",
+  calendarEmpty: "No content scheduled this week yet.",
+  calendarLine: (date: string, format: string, pillar: string, draft: string) => {
+    const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
+    return `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""} — ${escapeHtml(snippet)}`;
+  },
   modelHeader: "🤖 Model per role:",
   modelRoleLine: (role: string, specs: string[]) =>
     `\n<b>${role}</b>\n${specs.map((spec, i) => `  ${i + 1}. ${escapeHtml(spec)}`).join("\n")}`,
