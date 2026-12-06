@@ -9,6 +9,7 @@ import type {
 import { z } from "zod";
 import type { BrandStore } from "../brand/store";
 import type { ContentItemStore } from "../content/store";
+import type { BookingStore } from "../customer/store";
 import type { HistoryStore } from "../history/store";
 import type { Language } from "../language";
 import type { MemoryStore } from "../memory/store";
@@ -50,6 +51,8 @@ export interface TurnRunnerDeps {
   brand: BrandStore;
   /** Saved content ideas and drafts the content tools read and write. */
   content: ContentItemStore;
+  /** Customer records the booking tools read and write. */
+  bookings: BookingStore;
   /** The owner's Telegram id; `delete_content` is refused for anyone else. */
   ownerId: number;
   now: () => number;
@@ -197,7 +200,7 @@ export class TurnRunner {
   }
 
   private async loop(run: Run): Promise<RunOutcome> {
-    const { router, budget, memory, history, pack, brand, content, ownerId } = this.deps;
+    const { router, budget, memory, history, pack, brand, content, bookings, ownerId } = this.deps;
     const tools = buildTools({
       chatId: run.chatId,
       fromId: run.fromId,
@@ -207,6 +210,7 @@ export class TurnRunner {
       pack,
       brand,
       content,
+      bookings,
       isOwner: run.fromId === ownerId,
     });
 

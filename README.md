@@ -53,7 +53,7 @@ Plenty of Telegram bots call a model and echo the answer. Cepot is built around 
 - **Exactly one reply per message.** Replies resume where they stopped, bursts of messages are spread across wake-ups instead of dropped, and a failing model gives you one clear message with a short code, not silence or a retry storm.
 - **Conversations that can pause.** A turn is saved after every step. It can wait for a button press, survive a restart, and resume with your answer. A button works once, and only for the person it was asked of.
 - **Memory that respects boundaries.** Facts are versioned, searchable, and scoped to the workspace or to one person. Nobody can edit another person's private notes, not even through the model.
-- **Tested where it runs.** 492 tests in the Workers runtime, with a review after every task.
+- **Tested where it runs.** 554 tests in the Workers runtime, with a review after every task.
 
 Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI-compatible endpoint is a config change, not a code change.
 
@@ -61,8 +61,8 @@ Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI
 
 | | |
 |---|---|
-| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/calendar` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, pack switching that keeps memory and brand, **routing profiles** (A/B) with automatic failover across free providers, and **content tools** (save ideas and drafts, schedule, `/calendar`) |
-| 🔜 **Next** | **Customer tracking** with reminders and a morning brief. **Voice**: notes in and voice-overs out |
+| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/calendar` `/bookings` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, pack switching that keeps memory and brand, **routing profiles** (A/B) with automatic failover across free providers, **content tools** (save ideas and drafts, schedule, `/calendar`), and **customer records** (bookings, travellers, checklists, payment stages, payments) |
+| 🔜 **Next** | **Reminders and a morning brief** (M4b). **Voice**: notes in and voice-overs out |
 | 🧭 **Later** | Web research with sources, a landing page |
 
 ## Packs
@@ -145,6 +145,7 @@ Only the owner and the helpers you list get replies, and only in private chats. 
 | `/forget <id>` | Forget one memory (asks for approval first) |
 | `/usage` | Show today's calls and tokens per provider and model |
 | `/calendar` | Show content scheduled this week |
+| `/bookings` | Show active bookings with payment and document status |
 | `/model` | Show or change the model order |
 | `/profile` | Show or switch the routing profile (A/B) |
 | `/reset` | Clear this chat's history (asks for approval first) |
