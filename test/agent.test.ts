@@ -451,6 +451,7 @@ describe("CepotAgent", () => {
         const u = textUpdate(1, "simpan ide: carousel storytelling tentang Raudhah");
         received(state, u.updateId);
         await agent.handleTurn(u);
+        received(state, 2);
         await agent.handleButton({ kind: "button", updateId: 2, chatId: OWNER, chatType: "private", fromId: OWNER, messageId: 1001, callbackQueryId: "cb", data: "draft:1:schedule" });
         const d = textUpdate(3, "2026-12-06");
         received(state, d.updateId);
@@ -460,6 +461,28 @@ describe("CepotAgent", () => {
           .one();
         expect(row.status).toBe("scheduled");
         expect(row.scheduled_date).toBe("2026-12-06");
+      });
+    });
+
+    it("is exactly-once on a double press of the schedule button", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const tg = fakeTelegram();
+        useFakes(agent, state, {
+          model: [
+            { toolCalls: [{ name: "save_idea", input: { format: "carousel", angle: "storytelling", draft: "Raudhah" } }] },
+            { text: "✅ Ide disimpan dengan ID 1." },
+          ],
+          telegram: tg,
+        });
+        const u = textUpdate(1, "simpan ide: carousel storytelling tentang Raudhah");
+        received(state, u.updateId);
+        await agent.handleTurn(u);
+        const press = { kind: "button", updateId: 2, chatId: OWNER, chatType: "private", fromId: OWNER, messageId: 1001, callbackQueryId: "cb", data: "draft:1:schedule" } as const;
+        received(state, 2);
+        await agent.handleButton(press);
+        const afterFirst = tg.sent.length;
+        await agent.handleButton(press);
+        expect(tg.sent.length).toBe(afterFirst);
       });
     });
   });

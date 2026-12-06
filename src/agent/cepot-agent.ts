@@ -367,28 +367,38 @@ export class CepotAgent extends Agent<Env> {
     if (!m) return;
     const id = Number(m[1]);
     const action = m[2]!;
-    await this.answerQuietly(update.callbackQueryId);
-    if (action === "schedule") {
-      this.setPendingDate(update.chatId, id);
-      await this.sendTracked(update, this.copy.scheduleAsk(id));
-      this.markReplied(update.updateId);
-      return;
-    }
-    const last = this.lastUserText(update.chatId);
-    if (last === null) {
-      await this.sendTracked(update, this.copy.nothingToRewrite);
-      this.markReplied(update.updateId);
-      return;
-    }
-    const instruction = action === "softer" ? this.copy.softerInstruction : this.copy.rewriteInstruction;
-    const outcome = await this.runner().start({
-      updateId: update.updateId,
-      chatId: update.chatId,
-      fromId: update.fromId,
-      text: `${last}\n\n${instruction}`,
-      role: classifyRole(last),
+    const onBusy = () => this.schedule(DEFER_SECONDS, "handleButton", update);
+    await this.exclusive(update.updateId, onBusy, async () => {
+      if (this.isReplied(update.updateId)) return;
+      await this.answerQuietly(update.callbackQueryId);
+      if (action === "schedule") {
+        if (this.content.get(id) === null) {
+          this.clearPendingDate(update.chatId);
+          await this.sendTracked(update, this.copy.nothingToRewrite);
+          this.markReplied(update.updateId);
+          return;
+        }
+        this.setPendingDate(update.chatId, id);
+        await this.sendTracked(update, this.copy.scheduleAsk(id));
+        this.markReplied(update.updateId);
+        return;
+      }
+      const last = this.lastUserText(update.chatId);
+      if (last === null) {
+        await this.sendTracked(update, this.copy.nothingToRewrite);
+        this.markReplied(update.updateId);
+        return;
+      }
+      const instruction = action === "softer" ? this.copy.softerInstruction : this.copy.rewriteInstruction;
+      const outcome = await this.runner().start({
+        updateId: update.updateId,
+        chatId: update.chatId,
+        fromId: update.fromId,
+        text: `${last}\n\n${instruction}`,
+        role: classifyRole(last),
+      });
+      await this.deliverOutcome(update, outcome);
     });
-    await this.deliverOutcome(update, outcome);
   }
 
   /** The id a `save_idea` tool result in this turn created, or null. */
