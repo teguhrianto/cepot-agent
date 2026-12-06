@@ -86,7 +86,7 @@ export const COPY = {
   calendarLine: (date: string, format: string, pillar: string, draft: string) => {
     const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
     const head = `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""}`;
-    return snippet ? `${head} — ${escapeHtml(snippet)}` : head;
+    return `${head} — ${escapeHtml(snippet || "(tanpa judul)")}`;
   },
   modelHeader: "🤖 Model per peran:",
   modelRoleLine: (role: string, specs: string[]) =>
@@ -226,7 +226,7 @@ export const COPY_EN: Copy = {
   calendarLine: (date: string, format: string, pillar: string, draft: string) => {
     const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
     const head = `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""}`;
-    return snippet ? `${head} — ${escapeHtml(snippet)}` : head;
+    return `${head} — ${escapeHtml(snippet || "(no title)")}`;
   },
   modelHeader: "🤖 Model per role:",
   modelRoleLine: (role: string, specs: string[]) =>
