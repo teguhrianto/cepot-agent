@@ -15,9 +15,9 @@ Status: implemented (Tasks 1–3, 4). M4b (tasks, reminders, morning brief) is a
 
 | # | Check | Result |
 |---|---|---|
-| 1 | Booking seeds templates | |
-| 2 | Departure recalculates | |
-| 3 | Lunas boundary | |
-| 4 | List filters | |
-| 5 | Owner-only delete/remove | |
-| 6 | No invented facts | |
+| 1 | Booking seeds templates | Covered — `customer-store.test.ts` "seeds the checklist per traveller and the stages from the pack" |
+| 2 | Departure recalculates | Covered — `customer-store.test.ts` "recalculates the final stage when the departure date changes", "…from the stored rule after a pack switch", "keeps a manually overridden stage date…" |
+| 3 | Lunas boundary | Covered — `customer-store.test.ts` "flips lunas only when payments reach the agreed total", "treats an exact total as lunas" |
+| 4 | List filters | Covered — `customer-store.test.ts` "lists bookings and filters by status, lunas and missing documents", "filters by departure and payment-stage due windows"; `tools.test.ts` `list_bookings` |
+| 5 | Owner-only delete/remove | Covered — `tools.test.ts` "delete_booking is refused for a helper" / "delete_booking removes a booking for the owner", "remove_traveller is refused for a helper" / "remove_traveller removes a traveller for the owner" |
+| 6 | No invented facts | Covered — `tools.test.ts` "… on a missing id errors for the owner" (Booking/Traveller/Checklist `#4242 tidak ditemukan`) |

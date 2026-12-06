@@ -64,6 +64,22 @@ describe("BookingStore", () => {
       expect(final.dueDate).toBe("2027-03-16");
     }));
 
+  it("recalculates the final stage from the stored rule after a pack switch", () =>
+    withStore((store) => {
+      const id = store.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2027-03-15" });
+      store.setPack(loadPack("general"));
+      store.updateBooking(id, { departureDate: "2027-04-15" });
+      const final = store.get(id)!.stages.find((stage) => stage.key === "pelunasan")!;
+      expect(final.dueDate).toBe("2027-03-16");
+    }));
+
+  it("uses the WIB day, not the UTC day, for list windows", () =>
+    withStore((store, setNow) => {
+      setNow(Date.UTC(2026, 11, 5, 20, 0, 0));
+      const id = store.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2026-12-06" });
+      expect(store.list({ departingWithinDays: 0 }).map((s) => s.booking.id)).toEqual([id]);
+    }));
+
   it("keeps a manually overridden stage date when the departure date changes", () =>
     withStore((store) => {
       const id = store.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2027-03-15" });
@@ -181,6 +197,11 @@ describe("migration v7", () => {
           state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = ?", table).one().n,
         ).toBe(1);
       }
+      const stageColumns = state.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(payment_stages)")
+        .toArray()
+        .map((c) => c.name);
+      expect(stageColumns).toContain("days_before_departure");
     });
   });
 

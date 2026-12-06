@@ -53,7 +53,7 @@ Plenty of Telegram bots call a model and echo the answer. Cepot is built around 
 - **Exactly one reply per message.** Replies resume where they stopped, bursts of messages are spread across wake-ups instead of dropped, and a failing model gives you one clear message with a short code, not silence or a retry storm.
 - **Conversations that can pause.** A turn is saved after every step. It can wait for a button press, survive a restart, and resume with your answer. A button works once, and only for the person it was asked of.
 - **Memory that respects boundaries.** Facts are versioned, searchable, and scoped to the workspace or to one person. Nobody can edit another person's private notes, not even through the model.
-- **Tested where it runs.** 492 tests in the Workers runtime, with a review after every task.
+- **Tested where it runs.** 554 tests in the Workers runtime, with a review after every task.
 
 Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI-compatible endpoint is a config change, not a code change.
 

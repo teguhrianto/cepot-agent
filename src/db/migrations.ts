@@ -168,6 +168,7 @@ export const MIGRATIONS: string[] = [
      label TEXT NOT NULL,
      amount INTEGER NOT NULL DEFAULT 0,
      due_date TEXT,
+     days_before_departure INTEGER,
      is_override INTEGER NOT NULL DEFAULT 0,
      created_at INTEGER NOT NULL,
      updated_at INTEGER NOT NULL

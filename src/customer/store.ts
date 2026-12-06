@@ -57,6 +57,7 @@ type StageRow = {
   label: string;
   amount: number;
   due_date: string | null;
+  days_before_departure: number | null;
   is_override: number;
   created_at: number;
   updated_at: number;
@@ -76,7 +77,8 @@ const BOOKING_COLUMNS =
   "id, nickname, package, agreed_total, departure_date, status, notes, created_at, updated_at";
 const TRAVELLER_COLUMNS = "id, booking_id, nickname, relation, notes, created_at, updated_at";
 const CHECKLIST_COLUMNS = "id, traveller_id, key, label, status, due_date, updated_at";
-const STAGE_COLUMNS = "id, booking_id, key, label, amount, due_date, is_override, created_at, updated_at";
+const STAGE_COLUMNS =
+  "id, booking_id, key, label, amount, due_date, days_before_departure, is_override, created_at, updated_at";
 const PAYMENT_COLUMNS = "id, booking_id, amount, date_paid, note, created_at, updated_at";
 
 function toBooking(r: BookingRow): Booking {
@@ -143,9 +145,16 @@ function toPayment(r: PaymentRow): Payment {
   };
 }
 
-/** `YYYY-MM-DD` for the UTC day of `ms`. */
-function toDateStr(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+/** `YYYY-MM-DD` for the calendar day of `ms` in `timeZone` (e.g. WIB for Asia/Jakarta). */
+function toDateStrInZone(ms: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(ms));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
 function shiftDays(dateStr: string, days: number): string {
@@ -226,7 +235,7 @@ export class BookingStore {
   }
 
   list(filter: BookingFilter = {}): BookingSummary[] {
-    const today = toDateStr(this.now());
+    const today = toDateStrInZone(this.now(), this.pack.meta.timezone);
     const rows = this.sql.exec<BookingRow>(`SELECT ${BOOKING_COLUMNS} FROM bookings ORDER BY id`).toArray();
     const summaries: BookingSummary[] = [];
 
@@ -330,9 +339,12 @@ export class BookingStore {
         .exec<StageRow>(`SELECT ${STAGE_COLUMNS} FROM payment_stages WHERE booking_id = ? AND is_override = 0`, id)
         .toArray();
       for (const stage of stages) {
-        const packStage = this.pack.paymentStages.find((s) => s.key === stage.key);
-        const days = packStage && packStage.due !== "at_booking" ? packStage.due.daysBeforeDeparture : undefined;
-        const dueDate = days !== undefined && nextDeparture !== null ? shiftDays(nextDeparture, -days) : null;
+        let days = stage.days_before_departure;
+        if (days === null) {
+          const packStage = this.pack.paymentStages.find((s) => s.key === stage.key);
+          days = packStage && packStage.due !== "at_booking" ? packStage.due.daysBeforeDeparture : null;
+        }
+        const dueDate = days !== null && nextDeparture !== null ? shiftDays(nextDeparture, -days) : null;
         this.sql.exec(
           "UPDATE payment_stages SET due_date = ?, updated_at = ? WHERE id = ?",
           dueDate,
@@ -459,17 +471,19 @@ export class BookingStore {
 
   private seedStages(bookingId: number, departureDate: string | null, dpAmount: number, now: number): void {
     for (const stage of this.pack.paymentStages) {
+      const daysBeforeDeparture = stage.due === "at_booking" ? null : stage.due.daysBeforeDeparture;
       const dueDate =
-        stage.due === "at_booking" ? null : departureDate === null ? null : shiftDays(departureDate, -stage.due.daysBeforeDeparture);
+        daysBeforeDeparture === null || departureDate === null ? null : shiftDays(departureDate, -daysBeforeDeparture);
       const amount = stage.due === "at_booking" ? dpAmount : 0;
       this.sql.exec(
-        `INSERT INTO payment_stages (booking_id, key, label, amount, due_date, is_override, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+        `INSERT INTO payment_stages (booking_id, key, label, amount, due_date, days_before_departure, is_override, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
         bookingId,
         stage.key,
         stage.label,
         amount,
         dueDate,
+        daysBeforeDeparture,
         now,
         now,
       );
