@@ -14,7 +14,7 @@
 
 Cepot remembers you, asks before it guesses, and keeps working inside the free limits of Cloudflare and free AI models. You deploy it to **your own** Cloudflare account in a few minutes. No VPS to rent, no SaaS holding your data, no card required to try it.
 
-> 🚧 **Early but real.** The core agent works today (below), with packs and brand onboarding. Content tools, customer tracking, web research and voice are next on the [roadmap](docs/superpowers/specs/2026-12-02-cepot-design.md).
+> 🚧 **Early but real.** The core agent works today (below), with packs, brand onboarding and content tools. Customer tracking, web research and voice are next on the [roadmap](docs/superpowers/specs/2026-12-02-cepot-design.md).
 
 ## Why you might care
 
@@ -61,8 +61,8 @@ Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI
 
 | | |
 |---|---|
-| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, pack switching that keeps memory and brand, and **routing profiles** (A/B) with automatic failover across free providers |
-| 🔜 **Next** | **Content tools**: ideas, carousel and video scripts, a calendar. **Customer tracking** with reminders and a morning brief. **Voice**: notes in and voice-overs out |
+| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/calendar` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, pack switching that keeps memory and brand, **routing profiles** (A/B) with automatic failover across free providers, and **content tools** (save ideas and drafts, schedule, `/calendar`) |
+| 🔜 **Next** | **Customer tracking** with reminders and a morning brief. **Voice**: notes in and voice-overs out |
 | 🧭 **Later** | Web research with sources, a landing page |
 
 ## Packs
@@ -144,6 +144,7 @@ Only the owner and the helpers you list get replies, and only in private chats. 
 | `/memory` | List saved long-term memories |
 | `/forget <id>` | Forget one memory (asks for approval first) |
 | `/usage` | Show today's calls and tokens per provider and model |
+| `/calendar` | Show content scheduled this week |
 | `/model` | Show or change the model order |
 | `/profile` | Show or switch the routing profile (A/B) |
 | `/reset` | Clear this chat's history (asks for approval first) |

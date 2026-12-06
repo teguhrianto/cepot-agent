@@ -8,6 +8,7 @@ import type {
 } from "ai";
 import { z } from "zod";
 import type { BrandStore } from "../brand/store";
+import type { ContentItemStore } from "../content/store";
 import type { HistoryStore } from "../history/store";
 import type { Language } from "../language";
 import type { MemoryStore } from "../memory/store";
@@ -47,6 +48,10 @@ export interface TurnRunnerDeps {
   pack: Pack;
   /** The brand profile read before every turn and written by the brand tools. */
   brand: BrandStore;
+  /** Saved content ideas and drafts the content tools read and write. */
+  content: ContentItemStore;
+  /** The owner's Telegram id; `delete_content` is refused for anyone else. */
+  ownerId: number;
   now: () => number;
   /** Today's date as YYYY-MM-DD, for the system prompt. */
   today: () => string;
@@ -192,8 +197,18 @@ export class TurnRunner {
   }
 
   private async loop(run: Run): Promise<RunOutcome> {
-    const { router, budget, memory, history, pack, brand } = this.deps;
-    const tools = buildTools({ chatId: run.chatId, fromId: run.fromId, memory, history, updateId: run.updateId, pack, brand });
+    const { router, budget, memory, history, pack, brand, content, ownerId } = this.deps;
+    const tools = buildTools({
+      chatId: run.chatId,
+      fromId: run.fromId,
+      memory,
+      history,
+      updateId: run.updateId,
+      pack,
+      brand,
+      content,
+      isOwner: run.fromId === ownerId,
+    });
 
     for (;;) {
       const pause = this.settleOpenCalls(run);

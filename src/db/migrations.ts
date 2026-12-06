@@ -116,6 +116,19 @@ export const MIGRATIONS: string[] = [
      tokens INTEGER NOT NULL DEFAULT 0,
      PRIMARY KEY (day, provider, model)
    );`,
+  // v6: saved content ideas and drafts, schedulable and markable as posted
+  `CREATE TABLE content_items (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     chat_id INTEGER NOT NULL,
+     format TEXT NOT NULL,
+     angle TEXT NOT NULL,
+     pillar TEXT NOT NULL DEFAULT '',
+     draft TEXT NOT NULL DEFAULT '',
+     status TEXT NOT NULL DEFAULT 'idea',
+     scheduled_date TEXT,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );`,
 ];
 
 /**

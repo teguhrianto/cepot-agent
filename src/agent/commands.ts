@@ -16,6 +16,7 @@ import { BRAND_FIELDS, type Pack } from "../packs/types";
 import { isPackName, PACK_NAMES, type PackName } from "../packs/names";
 import type { InlineButton } from "../telegram/client";
 import type { BrandStore } from "../brand/store";
+import type { ContentItemStore } from "../content/store";
 import type { Copy } from "./copy";
 import type { Interaction } from "./interactions";
 import {
@@ -54,6 +55,7 @@ export interface CommandContext {
   copy: Copy;
   pack: Pack;
   brand: BrandStore;
+  content: ContentItemStore;
   onboarding: OnboardingStore;
   now: () => number;
 }
@@ -89,6 +91,8 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
       return forgetCommand(args, ctx);
     case "usage":
       return usageCommand(ctx);
+    case "calendar":
+      return calendarCommand(ctx);
     case "model":
       return modelCommand(args, ctx);
     case "packs":
@@ -209,6 +213,31 @@ function usageCommand(ctx: CommandContext): CommandResult {
     lines.push(...models.map((m) => ctx.copy.usageModelLine(m.provider, m.model, m.calls, m.tokens)));
   }
   return { html: [ctx.copy.usageHeader, ...lines].join("\n") };
+}
+
+/** Monday..Sunday (YYYY-MM-DD) of the week containing `now`, in `timeZone`. */
+function weekBounds(now: number, timeZone: string): { from: string; to: string } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  }).formatToParts(new Date(now));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
+  const base = Date.UTC(Number(get("year")), Number(get("month")) - 1, Number(get("day")));
+  const monday = base - ((weekday + 6) % 7) * 86_400_000;
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return { from: iso(monday), to: iso(monday + 6 * 86_400_000) };
+}
+
+function calendarCommand(ctx: CommandContext): CommandResult {
+  const { from, to } = weekBounds(ctx.now(), ctx.pack.meta.timezone);
+  const items = ctx.content.list({ chatId: ctx.chatId, status: "scheduled", from, to });
+  if (items.length === 0) return { html: ctx.copy.calendarEmpty };
+  const lines = items.map((it) => ctx.copy.calendarLine(it.scheduledDate!, it.format, it.pillar, it.draft));
+  return { html: [ctx.copy.calendarHeader, ...lines].join("\n") };
 }
 
 function storedModels(settings: SqlStorage): string | null {

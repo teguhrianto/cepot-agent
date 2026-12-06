@@ -6,6 +6,7 @@ import { COPY, COPY_EN } from "../src/agent/copy";
 import { handleCommand } from "../src/agent/commands";
 import { OnboardingStore } from "../src/agent/onboarding";
 import { BrandStore } from "../src/brand/store";
+import { ContentItemStore } from "../src/content/store";
 import type { CepotConfig } from "../src/config";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
@@ -61,6 +62,7 @@ async function withCtx(
         copy: config.language === "en" ? COPY_EN : COPY,
         pack: loadPack(config.pack),
         brand: new BrandStore(sql, () => NOW),
+        content: new ContentItemStore(sql, () => NOW),
         onboarding: new OnboardingStore(sql),
         now: () => NOW,
       });
@@ -83,6 +85,25 @@ describe("handleCommand", () => {
     await withCtx((run) => {
       expect(run("/help")?.html).toContain("/forget");
       expect(run("/help@CepotBot")?.html).toBe(run("/help")?.html);
+    });
+  });
+
+  describe("/calendar", () => {
+    it("lists this week's scheduled content and hides other weeks", async () => {
+      await withCtx((run, { sql }) => {
+        const content = new ContentItemStore(sql, () => NOW);
+        content.insert({ chatId: OWNER, format: "carousel", angle: "storytelling", pillar: "Pilar A", draft: "Draft A", status: "scheduled", scheduledDate: "2026-11-30" });
+        content.insert({ chatId: OWNER, format: "video", angle: "soft-sell", pillar: "Pilar B", draft: "Draft B", status: "scheduled", scheduledDate: "2026-12-07" });
+        const html = run("/calendar")!.html;
+        expect(html).toContain("Draft A");
+        expect(html).not.toContain("Draft B");
+      });
+    });
+
+    it("shows an empty message when nothing is scheduled", async () => {
+      await withCtx((run) => {
+        expect(run("/calendar")!.html).toBe(COPY.calendarEmpty);
+      });
     });
   });
 
