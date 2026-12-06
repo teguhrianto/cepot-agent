@@ -61,8 +61,8 @@ Don't want free models? Bring your own key: Claude, OpenAI, Gemini or any OpenAI
 
 | | |
 |---|---|
-| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/calendar` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, pack switching that keeps memory and brand, **routing profiles** (A/B) with automatic failover across free providers, and **content tools** (save ideas and drafts, schedule, `/calendar`) |
-| 🔜 **Next** | **Customer tracking** with reminders and a morning brief. **Voice**: notes in and voice-overs out |
+| ✅ **Today** | Chat with free-model fallback, long-term memory, history search and a rolling summary, option and approval buttons, `/memory` `/forget` `/usage` `/model` `/calendar` `/bookings` `/reset`, a free-only guard, one-command setup, **Packs** (bundled `general` and `umroh-consultant`), brand onboarding with `/start` and `/brand`, pack switching that keeps memory and brand, **routing profiles** (A/B) with automatic failover across free providers, **content tools** (save ideas and drafts, schedule, `/calendar`), and **customer records** (bookings, travellers, checklists, payment stages, payments) |
+| 🔜 **Next** | **Reminders and a morning brief** (M4b). **Voice**: notes in and voice-overs out |
 | 🧭 **Later** | Web research with sources, a landing page |
 
 ## Packs
@@ -145,6 +145,7 @@ Only the owner and the helpers you list get replies, and only in private chats. 
 | `/forget <id>` | Forget one memory (asks for approval first) |
 | `/usage` | Show today's calls and tokens per provider and model |
 | `/calendar` | Show content scheduled this week |
+| `/bookings` | Show active bookings with payment and document status |
 | `/model` | Show or change the model order |
 | `/profile` | Show or switch the routing profile (A/B) |
 | `/reset` | Clear this chat's history (asks for approval first) |
