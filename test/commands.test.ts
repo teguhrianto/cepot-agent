@@ -105,6 +105,15 @@ describe("handleCommand", () => {
         expect(run("/calendar")!.html).toBe(COPY.calendarEmpty);
       });
     });
+
+    it("shows a placeholder when a scheduled item has no draft", async () => {
+      await withCtx((run, { sql }) => {
+        const content = new ContentItemStore(sql, () => NOW);
+        content.insert({ chatId: OWNER, format: "carousel", angle: "storytelling", pillar: "Pilar A", draft: "", status: "scheduled", scheduledDate: "2026-11-30" });
+        const html = run("/calendar")!.html;
+        expect(html).toContain("2026-11-30 — carousel · Pilar A — (tanpa judul)");
+      });
+    });
   });
 
   it("answers unknown commands", async () => {

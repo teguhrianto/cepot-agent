@@ -185,18 +185,21 @@ export function buildTools(ctx: ToolContext): ToolSet {
 
     save_idea: tool({
       description:
-        "Simpan satu ide atau draf konten yang sudah ditulis. Isi format (carousel, video, atau single) dan angle " +
-        "(storytelling, soft-sell, atau hard-sell); pillar dan draft opsional. Setelah tersimpan, tunjukkan id-nya " +
-        "ke pengguna agar bisa dijadwalkan atau ditulis ulang.",
+        "Simpan satu ide atau draf konten. PANGGIL TOOL INI SEGERA saat pengguna meminta menyimpan/mencatat ide atau draf " +
+        "(mis. 'simpan ide', 'catat', 'save') — jangan hanya mengobrol, bertanya, atau menawarkan pilihan dulu. Ambil format " +
+        "(carousel, video, atau single) dan angle (storytelling, soft-sell, atau hard-sell) dari pesan pengguna. WAJIB isi " +
+        "draft dengan isi ide atau judul yang mau diposting (topik/inti ide), jangan kosong. pillar adalah pilar konten " +
+        "(mis. Produk, Testimoni, Cerita jamaah) — bukan angle. Tanya hanya jika format atau angle benar-benar tidak disebut. " +
+        "Setelah tersimpan, tunjukkan id-nya.",
       inputSchema: z.object({
         format: contentFormat.describe("Format konten"),
         angle: contentAngle.describe("Pendekatan penulisan"),
-        pillar: z.string().max(200).optional().describe("Pilar konten, misalnya Produk atau Testimoni"),
-        draft: z.string().max(5000).optional().describe("Isi draf konten"),
+        pillar: z.string().max(200).optional().describe("Pilar konten (mis. Produk, Testimoni, Cerita jamaah) — bukan angle"),
+        draft: z.string().max(5000).describe("Isi ide atau judul yang mau diposting (wajib)"),
       }),
       execute: async ({ format, angle, pillar, draft }) => {
         // The schema requires both, but a direct call may still omit them: store nothing then.
-        if (!format || !angle) return { ok: false as const, error: "Format dan angle konten wajib diisi" };
+        if (!format || !angle || !draft) return { ok: false as const, error: "Format, angle, dan draft (isi ide) wajib diisi" };
         const id = ctx.content.insert({ chatId: ctx.chatId, format, angle, pillar, draft });
         return { ok: true as const, id };
       },
