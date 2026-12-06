@@ -150,6 +150,7 @@ export class CepotAgent extends Agent<Env> {
   switchPack(pack: PackName): void {
     if (pack === this.pack.meta.name) return;
     this.pack = loadPack(pack);
+    this.bookings.setPack(this.pack);
     this.syncPack(pack);
   }
 
@@ -791,6 +792,7 @@ export class CepotAgent extends Agent<Env> {
       pack: this.pack,
       brand: this.brand,
       content: this.content,
+      bookings: this.bookings,
       onboarding: this.onboarding,
       now: () => this.d.now(),
     };

@@ -17,6 +17,7 @@ import { isPackName, PACK_NAMES, type PackName } from "../packs/names";
 import type { InlineButton } from "../telegram/client";
 import type { BrandStore } from "../brand/store";
 import type { ContentItemStore } from "../content/store";
+import type { BookingStore } from "../customer/store";
 import type { Copy } from "./copy";
 import type { Interaction } from "./interactions";
 import {
@@ -56,6 +57,7 @@ export interface CommandContext {
   pack: Pack;
   brand: BrandStore;
   content: ContentItemStore;
+  bookings: BookingStore;
   onboarding: OnboardingStore;
   now: () => number;
 }
@@ -93,6 +95,8 @@ export function handleCommand(text: string, ctx: CommandContext): CommandResult 
       return usageCommand(ctx);
     case "calendar":
       return calendarCommand(ctx);
+    case "bookings":
+      return bookingsCommand(ctx);
     case "model":
       return modelCommand(args, ctx);
     case "packs":
@@ -238,6 +242,16 @@ function calendarCommand(ctx: CommandContext): CommandResult {
   if (items.length === 0) return { html: ctx.copy.calendarEmpty };
   const lines = items.map((it) => ctx.copy.calendarLine(it.scheduledDate!, it.format, it.pillar, it.draft));
   return { html: [ctx.copy.calendarHeader, ...lines].join("\n") };
+}
+
+/** `/bookings`: the active bookings, one line each, or a note that there are none. */
+function bookingsCommand(ctx: CommandContext): CommandResult {
+  const active = ctx.bookings.list({ status: "active" });
+  if (active.length === 0) return { html: ctx.copy.bookingsEmpty };
+  const lines = active.map((s) =>
+    ctx.copy.bookingsLine(s.booking.nickname, s.booking.package, s.booking.departureDate, s.lunas, s.missingDocuments),
+  );
+  return { html: [ctx.copy.bookingsHeader, ...lines].join("\n") };
 }
 
 function storedModels(settings: SqlStorage): string | null {

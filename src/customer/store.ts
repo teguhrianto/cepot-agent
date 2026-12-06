@@ -163,9 +163,14 @@ function shiftDays(dateStr: string, days: number): string {
 export class BookingStore {
   constructor(
     private readonly sql: SqlStorage,
-    private readonly pack: Pack,
+    private pack: Pack,
     private readonly now: () => number,
   ) {}
+
+  /** Adopt a new active pack, so bookings added after a `/packs` switch seed from its checklist and stages. */
+  setPack(pack: Pack): void {
+    this.pack = pack;
+  }
 
   addBooking(input: AddBookingInput): number {
     const now = this.now();
