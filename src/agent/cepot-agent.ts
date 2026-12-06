@@ -248,6 +248,7 @@ export class CepotAgent extends Agent<Env> {
    * can't be pressed again, so the edit and the resume must survive a budget refusal or a crash.
    */
   async handleButton(update: ButtonUpdate): Promise<void> {
+    if (update.data.startsWith("draft:")) return this.handleDraftButton(update);
     const parsed = parseCallbackData(update.data);
     const pre = parsed ? this.interactions.get(parsed.id) : null;
     const onBusy = () => this.schedule(DEFER_SECONDS, "handleButton", update);
@@ -360,6 +361,120 @@ export class CepotAgent extends Agent<Env> {
     }
   }
 
+  /** A draft button press: schedule (capture a date next), or re-run the last turn with an instruction. */
+  private async handleDraftButton(update: ButtonUpdate): Promise<void> {
+    const m = /^draft:(\d+):(schedule|rewrite|softer)$/.exec(update.data);
+    if (!m) return;
+    const id = Number(m[1]);
+    const action = m[2]!;
+    const onBusy = () => this.schedule(DEFER_SECONDS, "handleButton", update);
+    await this.exclusive(update.updateId, onBusy, async () => {
+      if (this.isReplied(update.updateId)) return;
+      await this.answerQuietly(update.callbackQueryId);
+      if (action === "schedule") {
+        if (this.content.get(id) === null) {
+          this.clearPendingDate(update.chatId);
+          await this.sendTracked(update, this.copy.nothingToRewrite);
+          this.markReplied(update.updateId);
+          return;
+        }
+        this.setPendingDate(update.chatId, id);
+        await this.sendTracked(update, this.copy.scheduleAsk(id));
+        this.markReplied(update.updateId);
+        return;
+      }
+      const last = this.lastUserText(update.chatId);
+      if (last === null) {
+        await this.sendTracked(update, this.copy.nothingToRewrite);
+        this.markReplied(update.updateId);
+        return;
+      }
+      const instruction = action === "softer" ? this.copy.softerInstruction : this.copy.rewriteInstruction;
+      const outcome = await this.runner().start({
+        updateId: update.updateId,
+        chatId: update.chatId,
+        fromId: update.fromId,
+        text: `${last}\n\n${instruction}`,
+        role: classifyRole(last),
+      });
+      await this.deliverOutcome(update, outcome);
+    });
+  }
+
+  /** The id a `save_idea` tool result in this turn created, or null. */
+  private contentIdFromRun(updateId: number): number | null {
+    const row = this.ctx.storage.sql
+      .exec<{ messages_json: string }>("SELECT messages_json FROM turn_runs WHERE update_id = ?", updateId)
+      .toArray()[0];
+    if (!row) return null;
+    let messages: Array<{ role?: string; content?: unknown }>;
+    try {
+      messages = JSON.parse(row.messages_json) as typeof messages;
+    } catch {
+      return null;
+    }
+    for (const message of messages) {
+      const content = Array.isArray(message.content) ? message.content : [];
+      for (const part of content) {
+        const p = part as { toolName?: string; output?: unknown };
+        if (p.toolName !== "save_idea") continue;
+        let out = p.output as { ok?: boolean; id?: unknown; value?: unknown } | string | undefined;
+        if (typeof out === "string") {
+          try {
+            out = JSON.parse(out) as typeof out;
+          } catch {
+            continue;
+          }
+        }
+        if (out && typeof out === "object") {
+          if (out.ok === true && typeof out.id === "number") return out.id;
+          const value = out.value as { ok?: boolean; id?: unknown } | undefined;
+          if (value && value.ok === true && typeof value.id === "number") return value.id;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** The draft buttons for a turn that saved a content item, or undefined. */
+  private draftButtons(updateId: number): InlineButton[][] | undefined {
+    const id = this.contentIdFromRun(updateId);
+    if (id === null) return undefined;
+    return [
+      [
+        { text: this.copy.draftSchedule, data: `draft:${id}:schedule` },
+        { text: this.copy.draftRewrite, data: `draft:${id}:rewrite` },
+        { text: this.copy.draftSofter, data: `draft:${id}:softer` },
+      ],
+    ];
+  }
+
+  private pendingDate(chatId: number): number | null {
+    const row = this.ctx.storage.sql
+      .exec<{ value: string }>("SELECT value FROM settings WHERE key = ?", `pending_date:${chatId}`)
+      .toArray()[0];
+    return row ? Number(row.value) : null;
+  }
+
+  private setPendingDate(chatId: number, id: number): void {
+    this.ctx.storage.sql.exec(
+      "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+      `pending_date:${chatId}`,
+      String(id),
+    );
+  }
+
+  private clearPendingDate(chatId: number): void {
+    this.ctx.storage.sql.exec("DELETE FROM settings WHERE key = ?", `pending_date:${chatId}`);
+  }
+
+  private lastUserText(chatId: number): string | null {
+    const row = this.ctx.storage.sql
+      .exec<{ text: string }>("SELECT text FROM messages WHERE chat_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1", chatId)
+      .toArray()[0];
+    return row ? row.text : null;
+  }
+
   private async replyToPress(update: ButtonUpdate, html: string): Promise<void> {
     await this.orLater(
       update.updateId,
@@ -440,6 +555,17 @@ export class CepotAgent extends Agent<Env> {
         if (command.profile) this.applyProfile(command.profile);
         return this.deliverCommand(p, command);
       }
+      // A pending "save to calendar" captures the next text as the schedule date.
+      const pendingId = this.pendingDate(p.chatId);
+      if (pendingId !== null) {
+        const date = p.text.trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))) {
+          this.content.schedule(pendingId, date);
+          this.clearPendingDate(p.chatId);
+          return this.deliverCommand(p, { html: this.copy.scheduledOn(pendingId, date) });
+        }
+        return this.deliverCommand(p, { html: this.copy.scheduleAsk(pendingId) });
+      }
       // Not a command: an active onboarding answers in code, before the model, and is not stored in history.
       if (this.onboarding.get() !== null) {
         const result = answerOnboarding(p.text, {
@@ -499,7 +625,8 @@ export class CepotAgent extends Agent<Env> {
         return;
       }
       case "reply": {
-        await this.sendTracked(ctx, this.storeReply(ctx, outcome.markdown));
+        const buttons = this.draftButtons(ctx.updateId);
+        await this.sendTracked(ctx, this.storeReply(ctx, outcome.markdown), buttons);
         this.markReplied(ctx.updateId);
         if (this.history.unsummarizedCount(ctx.chatId) > SUMMARY_TRIGGER) {
           // A stable id: a burst of replies queues one summary per chat, not one each.
