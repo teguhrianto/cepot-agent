@@ -6,6 +6,7 @@ import type { CepotAgent } from "../src/agent/cepot-agent";
 import { buildTools, PAUSING_TOOLS } from "../src/agent/tools";
 import { BrandStore } from "../src/brand/store";
 import { ContentItemStore } from "../src/content/store";
+import { BookingStore } from "../src/customer/store";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
 import { loadPack } from "../src/packs/registry";
@@ -19,7 +20,7 @@ const USER = 7;
 type Tools = ReturnType<typeof buildTools>;
 
 function withTools(
-  fn: (tools: Tools, memory: MemoryStore, sql: SqlStorage, content: ContentItemStore) => Promise<void>,
+  fn: (tools: Tools, memory: MemoryStore, sql: SqlStorage, content: ContentItemStore, bookings: BookingStore) => Promise<void>,
   updateId?: number,
   isOwner = true,
 ): Promise<void> {
@@ -30,11 +31,13 @@ function withTools(
     const brand = new BrandStore(sql, () => NOW);
     const content = new ContentItemStore(sql, () => NOW);
     const pack = loadPack("umroh-consultant");
+    const bookings = new BookingStore(sql, pack, () => NOW);
     await fn(
-      buildTools({ chatId: CHAT, fromId: USER, memory, history, updateId, pack, brand, content, isOwner }),
+      buildTools({ chatId: CHAT, fromId: USER, memory, history, updateId, pack, brand, content, bookings, isOwner }),
       memory,
       sql,
       content,
+      bookings,
     );
   });
 }
@@ -49,24 +52,34 @@ async function run(tools: Tools, name: string, input: unknown): Promise<unknown>
 const schemaOf = (tools: Tools, name: string) => tools[name]!.inputSchema as unknown as z.ZodType;
 
 describe("tools", () => {
-  it("exposes the fifteen tools and marks the pausing ones", () =>
+  it("exposes the twenty-five tools and marks the pausing ones", () =>
     withTools(async (tools) => {
       expect(Object.keys(tools).sort()).toEqual(
         [
+          "add_booking",
+          "add_traveller",
           "ask_user",
+          "booking_detail",
+          "delete_booking",
           "delete_content",
           "forget",
           "get_brand_profile",
+          "list_bookings",
           "list_content",
           "mark_posted",
+          "record_payment",
           "remember",
+          "remove_traveller",
           "save_idea",
           "schedule_content",
           "search_history",
           "search_memory",
+          "set_checklist_item",
+          "update_booking",
           "update_brand_profile",
           "update_content",
           "update_memory",
+          "update_traveller",
           "use_skill",
         ].sort(),
       );
@@ -91,6 +104,16 @@ describe("tools", () => {
         "schedule_content",
         "mark_posted",
         "delete_content",
+        "add_booking",
+        "update_booking",
+        "add_traveller",
+        "update_traveller",
+        "set_checklist_item",
+        "record_payment",
+        "list_bookings",
+        "booking_detail",
+        "delete_booking",
+        "remove_traveller",
       ]) {
         expect(typeof tools[name]!.execute).toBe("function");
       }
@@ -366,5 +389,241 @@ describe("tools", () => {
           error: "Konten #4242 tidak ditemukan",
         });
       }, undefined, true));
+  });
+
+  describe("booking tools", () => {
+    it("add_booking stores the booking, seeds travellers and captures dpAmount", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const res = (await run(tools, "add_booking", {
+          nickname: "Kel. Bu A",
+          package: "Umroh Plus",
+          agreedTotal: "10000000",
+          departureDate: "2027-03-15",
+          dpAmount: "3000000",
+          travellers: [{ nickname: "Bu A", relation: "jamaah" }],
+        })) as { ok: boolean; id: number };
+        expect(res.ok).toBe(true);
+
+        const detail = bookings.get(res.id)!;
+        expect(detail.booking).toMatchObject({ nickname: "Kel. Bu A", agreedTotal: 10_000_000, departureDate: "2027-03-15" });
+        expect(detail.travellers).toHaveLength(1);
+        expect(detail.stages.find((s) => s.key === "dp")!.amount).toBe(3_000_000);
+        expect(detail.stages.find((s) => s.key === "pelunasan")!.amount).toBe(0);
+      }));
+
+    it("add_booking without dpAmount seeds a zero DP amount", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const res = (await run(tools, "add_booking", {
+          nickname: "B",
+          package: "P",
+          agreedTotal: 1,
+          departureDate: "2027-03-15",
+        })) as { id: number };
+        expect(bookings.get(res.id)!.stages.find((s) => s.key === "dp")!.amount).toBe(0);
+      }));
+
+    it("update_booking patches fields; a missing id errors", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2027-03-15" });
+        const res = (await run(tools, "update_booking", { id, nickname: "Baru", notes: "catatan" })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(bookings.get(id)!.booking).toMatchObject({ nickname: "Baru", notes: "catatan" });
+        expect(await run(tools, "update_booking", { id: 4242, nickname: "x" })).toEqual({
+          ok: false,
+          error: "Booking #4242 tidak ditemukan",
+        });
+      }));
+
+    it("add_traveller adds a traveller; a missing booking errors", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2027-03-15" });
+        const res = (await run(tools, "add_traveller", { bookingId: id, nickname: "Baru", relation: "mahram" })) as {
+          ok: boolean;
+          id: number;
+        };
+        expect(res.ok).toBe(true);
+        expect(bookings.get(id)!.travellers.find((t) => t.id === res.id)).toMatchObject({ nickname: "Baru", relation: "mahram" });
+        expect(await run(tools, "add_traveller", { bookingId: 4242, nickname: "x" })).toEqual({
+          ok: false,
+          error: "Booking #4242 tidak ditemukan",
+        });
+      }));
+
+    it("update_traveller patches a traveller; a missing id errors", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({
+          nickname: "B",
+          package: "P",
+          agreedTotal: 1,
+          departureDate: "2027-03-15",
+          travellers: [{ nickname: "X" }],
+        });
+        const traveller = bookings.get(id)!.travellers[0]!;
+        const res = (await run(tools, "update_traveller", { id: traveller.id, nickname: "Y" })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(bookings.get(id)!.travellers[0]).toMatchObject({ nickname: "Y" });
+        expect(await run(tools, "update_traveller", { id: 4242, nickname: "x" })).toEqual({
+          ok: false,
+          error: "Traveller #4242 tidak ditemukan",
+        });
+      }));
+
+    it("set_checklist_item sets a status; a missing id errors", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({
+          nickname: "B",
+          package: "P",
+          agreedTotal: 1,
+          departureDate: "2027-03-15",
+          travellers: [{ nickname: "X" }],
+        });
+        const item = bookings.get(id)!.travellers[0]!.checklist[0]!;
+        const res = (await run(tools, "set_checklist_item", { id: item.id, status: "received", dueDate: "2027-01-10" })) as {
+          ok: boolean;
+        };
+        expect(res.ok).toBe(true);
+        expect(bookings.get(id)!.travellers[0]!.checklist[0]).toMatchObject({ status: "received", dueDate: "2027-01-10" });
+        expect(await run(tools, "set_checklist_item", { id: 4242, status: "received" })).toEqual({
+          ok: false,
+          error: "Checklist #4242 tidak ditemukan",
+        });
+      }));
+
+    it("record_payment records a payment and flips lunas at the agreed total; a missing booking errors", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({ nickname: "B", package: "P", agreedTotal: 5_000_000, departureDate: "2027-03-15" });
+        const first = (await run(tools, "record_payment", { bookingId: id, amount: "4999999", datePaid: "2026-12-01" })) as {
+          ok: boolean;
+          lunas: boolean;
+        };
+        expect(first.ok).toBe(true);
+        expect(first.lunas).toBe(false);
+        expect(bookings.isLunas(id)).toBe(false);
+
+        const second = (await run(tools, "record_payment", { bookingId: id, amount: "1", datePaid: "2026-12-02" })) as {
+          lunas: boolean;
+        };
+        expect(second.lunas).toBe(true);
+        expect(bookings.isLunas(id)).toBe(true);
+
+        expect(await run(tools, "record_payment", { bookingId: 4242, amount: 1, datePaid: "2026-12-01" })).toEqual({
+          ok: false,
+          error: "Booking #4242 tidak ditemukan",
+        });
+      }));
+
+    it("list_bookings returns items and filters by not_lunas, documents_missing and windows", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const soon = bookings.addBooking({
+          nickname: "Soon",
+          package: "P",
+          agreedTotal: 1_000,
+          departureDate: "2026-12-20",
+          travellers: [{ nickname: "S" }],
+        });
+        const far = bookings.addBooking({ nickname: "Far", package: "P", agreedTotal: 1_000, departureDate: "2027-12-01", status: "done" });
+        bookings.recordPayment(soon, { amount: 1_000, datePaid: "2026-12-01" });
+
+        const all = (await run(tools, "list_bookings", {})) as { ok: boolean; items: { booking: { id: number } }[] };
+        expect(all.ok).toBe(true);
+        expect(all.items.map((i) => i.booking.id)).toEqual([soon, far]);
+
+        const notLunas = (await run(tools, "list_bookings", { not_lunas: true })) as { items: { booking: { id: number } }[] };
+        expect(notLunas.items.map((i) => i.booking.id)).toEqual([far]);
+
+        const missing = (await run(tools, "list_bookings", { documents_missing: true })) as { items: { booking: { id: number } }[] };
+        expect(missing.items.map((i) => i.booking.id)).toEqual([soon]);
+
+        const departing = (await run(tools, "list_bookings", { departing_within: 30 })) as { items: { booking: { id: number } }[] };
+        expect(departing.items.map((i) => i.booking.id)).toEqual([soon]);
+
+        const dueSoon = (await run(tools, "list_bookings", { stage_due_within: 30 })) as { items: { booking: { id: number } }[] };
+        expect(dueSoon.items.map((i) => i.booking.id)).toEqual([soon]);
+      }));
+
+    it("booking_detail returns the detail; a missing id errors", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2027-03-15" });
+        const res = (await run(tools, "booking_detail", { id })) as { ok: boolean; detail: { booking: { id: number } } };
+        expect(res.ok).toBe(true);
+        expect(res.detail.booking.id).toBe(id);
+        expect(await run(tools, "booking_detail", { id: 4242 })).toEqual({
+          ok: false,
+          error: "Booking #4242 tidak ditemukan",
+        });
+      }));
+
+    it("delete_booking removes a booking for the owner", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2027-03-15" });
+        const res = (await run(tools, "delete_booking", { id })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(bookings.get(id)).toBeNull();
+      }, undefined, true));
+
+    it("delete_booking is refused for a helper", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({ nickname: "B", package: "P", agreedTotal: 1, departureDate: "2027-03-15" });
+        const res = (await run(tools, "delete_booking", { id })) as { ok: boolean; error: string };
+        expect(res.ok).toBe(false);
+        expect(res.error).toBeTruthy();
+        expect(bookings.get(id)).not.toBeNull();
+      }, undefined, false));
+
+    it("delete_booking on a missing id errors for the owner", () =>
+      withTools(async (tools) => {
+        expect(await run(tools, "delete_booking", { id: 4242 })).toEqual({
+          ok: false,
+          error: "Booking #4242 tidak ditemukan",
+        });
+      }, undefined, true));
+
+    it("remove_traveller removes a traveller for the owner", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({
+          nickname: "B",
+          package: "P",
+          agreedTotal: 1,
+          departureDate: "2027-03-15",
+          travellers: [{ nickname: "X" }],
+        });
+        const travellerId = bookings.get(id)!.travellers[0]!.id;
+        const res = (await run(tools, "remove_traveller", { id: travellerId })) as { ok: boolean };
+        expect(res.ok).toBe(true);
+        expect(bookings.get(id)!.travellers).toHaveLength(0);
+      }, undefined, true));
+
+    it("remove_traveller is refused for a helper", () =>
+      withTools(async (tools, _memory, _sql, _content, bookings) => {
+        const id = bookings.addBooking({
+          nickname: "B",
+          package: "P",
+          agreedTotal: 1,
+          departureDate: "2027-03-15",
+          travellers: [{ nickname: "X" }],
+        });
+        const travellerId = bookings.get(id)!.travellers[0]!.id;
+        const res = (await run(tools, "remove_traveller", { id: travellerId })) as { ok: boolean; error: string };
+        expect(res.ok).toBe(false);
+        expect(res.error).toBeTruthy();
+        expect(bookings.get(id)!.travellers).toHaveLength(1);
+      }, undefined, false));
+
+    it("remove_traveller on a missing id errors for the owner", () =>
+      withTools(async (tools) => {
+        expect(await run(tools, "remove_traveller", { id: 4242 })).toEqual({
+          ok: false,
+          error: "Traveller #4242 tidak ditemukan",
+        });
+      }, undefined, true));
+
+    it("booking ids and money accept strings via z.coerce.number()", () =>
+      withTools(async (tools) => {
+        expect(schemaOf(tools, "booking_detail").safeParse({ id: "12" })).toMatchObject({ success: true, data: { id: 12 } });
+        expect(schemaOf(tools, "add_booking").safeParse({ nickname: "B", package: "P", agreedTotal: "5000000", departureDate: "2027-03-15" })).toMatchObject({
+          success: true,
+          data: { agreedTotal: 5_000_000 },
+        });
+      }));
   });
 });

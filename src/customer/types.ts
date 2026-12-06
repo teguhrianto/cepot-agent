@@ -86,6 +86,8 @@ export interface AddBookingInput {
   status?: BookingStatus;
   notes?: string;
   travellers?: AddTravellerInput[];
+  /** The DP stage amount captured at booking; other stages seed at 0. */
+  dpAmount?: number;
 }
 
 export type BookingPatch = Partial<Pick<Booking, "nickname" | "package" | "agreedTotal" | "departureDate" | "status" | "notes">> & {

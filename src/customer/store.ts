@@ -188,7 +188,7 @@ export class BookingStore {
     for (const traveller of input.travellers ?? []) {
       this.insertTraveller(id, traveller, now);
     }
-    this.seedStages(id, input.departureDate, now);
+    this.seedStages(id, input.departureDate, input.dpAmount ?? 0, now);
     return id;
   }
 
@@ -452,16 +452,18 @@ export class BookingStore {
     }
   }
 
-  private seedStages(bookingId: number, departureDate: string | null, now: number): void {
+  private seedStages(bookingId: number, departureDate: string | null, dpAmount: number, now: number): void {
     for (const stage of this.pack.paymentStages) {
       const dueDate =
         stage.due === "at_booking" ? null : departureDate === null ? null : shiftDays(departureDate, -stage.due.daysBeforeDeparture);
+      const amount = stage.due === "at_booking" ? dpAmount : 0;
       this.sql.exec(
         `INSERT INTO payment_stages (booking_id, key, label, amount, due_date, is_override, created_at, updated_at)
-         VALUES (?, ?, ?, 0, ?, 0, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
         bookingId,
         stage.key,
         stage.label,
+        amount,
         dueDate,
         now,
         now,

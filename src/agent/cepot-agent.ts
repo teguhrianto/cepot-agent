@@ -2,6 +2,7 @@ import { Agent } from "agents";
 import { BrandStore } from "../brand/store";
 import { parseConfig, type CepotConfig } from "../config";
 import { ContentItemStore } from "../content/store";
+import { BookingStore } from "../customer/store";
 import { runMigrations } from "../db/migrations";
 import { HistoryStore } from "../history/store";
 import { MemoryStore } from "../memory/store";
@@ -87,6 +88,7 @@ export class CepotAgent extends Agent<Env> {
   private readonly usage: UsageStore;
   private readonly brand: BrandStore;
   private readonly content: ContentItemStore;
+  private readonly bookings: BookingStore;
   private readonly onboarding: OnboardingStore;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -106,6 +108,8 @@ export class CepotAgent extends Agent<Env> {
     const initial: PackName = isPackName(storedPack ?? "") ? (storedPack as PackName) : this.cfg.pack;
     this.pack = loadPack(initial);
     this.syncPack(initial);
+    // Customer records seed their checklist and stages from the active pack.
+    this.bookings = new BookingStore(sql, this.pack, now);
     // A stored profile (set by `/profile`) is authoritative across restarts; otherwise the default.
     const storedProfile = sql.exec<{ value: string }>("SELECT value FROM settings WHERE key = 'profile'").toArray()[0]?.value;
     this.profile = isProfile(storedProfile) ? storedProfile : DEFAULT_PROFILE;
@@ -764,6 +768,7 @@ export class CepotAgent extends Agent<Env> {
       pack: this.pack,
       brand: this.brand,
       content: this.content,
+      bookings: this.bookings,
       ownerId: this.cfg.ownerId,
       now: () => this.d.now(),
       // The person's calendar day, in WIB.

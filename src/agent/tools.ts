@@ -2,6 +2,7 @@ import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import type { BrandPatch, BrandStore } from "../brand/store";
 import type { ContentItemStore } from "../content/store";
+import type { BookingStore } from "../customer/store";
 import type { HistoryStore } from "../history/store";
 import type { MemoryScope, MemoryStore } from "../memory/store";
 import type { Pack } from "../packs/types";
@@ -22,6 +23,8 @@ export interface ToolContext {
   brand: BrandStore;
   /** Saved content ideas and drafts the content tools read and write. */
   content: ContentItemStore;
+  /** Customer records (bookings, travellers, checklist, payments) the booking tools read and write. */
+  bookings: BookingStore;
   /** True only for the owner; `delete_content` is refused for helpers. */
   isOwner: boolean;
 }
@@ -32,16 +35,50 @@ const looseBoolean = z.preprocess((v) => (v === "true" ? true : v === "false" ? 
 // Some models send numeric ids as strings ("12"), so ids are coerced.
 const memoryId = z.coerce.number().int().positive().describe("ID memori (angka setelah tanda #)");
 const contentId = z.coerce.number().int().positive().describe("ID konten (angka)");
+const bookingId = z.coerce.number().int().positive().describe("ID booking (angka)");
+const travellerId = z.coerce.number().int().positive().describe("ID traveller (angka)");
+const checklistId = z.coerce.number().int().positive().describe("ID item checklist (angka)");
+const money = z.coerce.number().min(0).describe("Jumlah uang (angka)");
+const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Tanggal (YYYY-MM-DD)");
 
 const contentFormat = z.enum(["carousel", "video", "single"]);
 const contentAngle = z.enum(["storytelling", "soft-sell", "hard-sell"]);
 const contentStatus = z.enum(["idea", "draft", "scheduled", "posted"]);
+const bookingStatus = z.enum(["active", "done", "cancelled"]);
+const checklistStatus = z.enum(["missing", "received", "expires"]);
 
 /** The answer for a missing memory, and for another user's private one (Ruling G). Also used by the turn runner. */
 export const notFound = (id: number) => ({ ok: false as const, error: `Memori #${id} tidak ditemukan` });
 
 /** The answer for a content id that does not exist. */
 const contentNotFound = (id: number) => ({ ok: false as const, error: `Konten #${id} tidak ditemukan` });
+
+/** The answer for a booking id that does not exist. */
+const bookingNotFound = (id: number) => ({ ok: false as const, error: `Booking #${id} tidak ditemukan` });
+
+/** The answer for a traveller id that does not exist. */
+const travellerNotFound = (id: number) => ({ ok: false as const, error: `Traveller #${id} tidak ditemukan` });
+
+/** The answer for a checklist item id that does not exist. */
+const checklistNotFound = (id: number) => ({ ok: false as const, error: `Checklist #${id} tidak ditemukan` });
+
+/** Whether a traveller id exists in any booking, and its booking id. */
+function findTraveller(bookings: BookingStore, id: number): { bookingId: number } | null {
+  for (const summary of bookings.list({})) {
+    const detail = bookings.get(summary.booking.id);
+    if (detail?.travellers.some((t) => t.id === id)) return { bookingId: summary.booking.id };
+  }
+  return null;
+}
+
+/** Whether a checklist item id exists in any booking. */
+function checklistExists(bookings: BookingStore, id: number): boolean {
+  for (const summary of bookings.list({})) {
+    const detail = bookings.get(summary.booking.id);
+    if (detail?.travellers.some((t) => t.checklist.some((c) => c.id === id))) return true;
+  }
+  return false;
+}
 
 export function buildTools(ctx: ToolContext): ToolSet {
   // The only scopes this caller may see or change; the store itself looks memories up by id alone.
@@ -280,6 +317,207 @@ export function buildTools(ctx: ToolContext): ToolSet {
         if (!ctx.isOwner) return { ok: false as const, error: "Hapus konten hanya untuk pemilik" };
         if (!ctx.content.get(id)) return contentNotFound(id);
         ctx.content.remove(id);
+        return { ok: true as const };
+      },
+    }),
+
+    add_booking: tool({
+      description:
+        "Catat booking baru seorang pelanggan. Hanya nama panggilan, jangan data identitas. Daftar traveller beserta " +
+        "nama panggilan dan hubungannya. dpAmount adalah jumlah DP yang dibayar saat booking (opsional). " +
+        "Checklist dokumen dan jadwal pembayaran diisi otomatis dari paket aktif. Setelah berhasil, tunjukkan id-nya.",
+      inputSchema: z.object({
+        nickname: z.string().min(1).max(100).describe("Nama panggilan pelanggan"),
+        package: z.string().min(1).max(200).describe("Nama paket"),
+        agreedTotal: money.describe("Total biaya yang disepakati"),
+        departureDate: dateStr.nullable().describe("Tanggal keberangkatan (YYYY-MM-DD) atau kosong"),
+        status: bookingStatus.optional().describe("Status booking; kosong = active"),
+        notes: z.string().max(500).optional().describe("Catatan tambahan"),
+        dpAmount: money.optional().describe("Jumlah DP yang dibayar saat booking"),
+        travellers: z
+          .array(
+            z.object({
+              nickname: z.string().min(1).max(100).describe("Nama panggilan traveller"),
+              relation: z.string().max(100).optional().describe("Hubungan dengan pelanggan"),
+              notes: z.string().max(500).optional().describe("Catatan traveller"),
+            }),
+          )
+          .optional()
+          .describe("Daftar traveller yang ikut"),
+      }),
+      execute: async ({ nickname, package: pkg, agreedTotal, departureDate, status, notes, dpAmount, travellers }) => {
+        const id = ctx.bookings.addBooking({
+          nickname,
+          package: pkg,
+          agreedTotal,
+          departureDate,
+          status,
+          notes,
+          dpAmount,
+          travellers,
+        });
+        return { ok: true as const, id };
+      },
+    }),
+
+    update_booking: tool({
+      description:
+        "Ubah data booking yang sudah ada. Isi hanya field yang berubah; yang kosong dibiarkan. Cari id-nya dengan " +
+        "list_bookings dulu. Mengubah tanggal keberangkatan menghitung ulang jadwal pembayaran yang belum ditimpa. " +
+        "stageDueDates adalah tanggal manual per tahap (mis. {\"pelunasan\": \"2027-01-01\"}).",
+      inputSchema: z.object({
+        id: bookingId,
+        nickname: z.string().min(1).max(100).optional().describe("Nama panggilan baru"),
+        package: z.string().min(1).max(200).optional().describe("Nama paket baru"),
+        agreedTotal: money.optional().describe("Total biaya baru"),
+        departureDate: dateStr.nullable().optional().describe("Tanggal keberangkatan baru (YYYY-MM-DD) atau kosong"),
+        status: bookingStatus.optional().describe("Status baru"),
+        notes: z.string().max(500).optional().describe("Catatan baru"),
+        stageDueDates: z.record(z.string(), dateStr).optional().describe("Tanggal manual per kunci tahap pembayaran"),
+      }),
+      execute: async ({ id, nickname, package: pkg, agreedTotal, departureDate, status, notes, stageDueDates }) => {
+        if (!ctx.bookings.get(id)) return bookingNotFound(id);
+        const patch: Parameters<BookingStore["updateBooking"]>[1] = {};
+        if (nickname !== undefined) patch.nickname = nickname;
+        if (pkg !== undefined) patch.package = pkg;
+        if (agreedTotal !== undefined) patch.agreedTotal = agreedTotal;
+        if (departureDate !== undefined) patch.departureDate = departureDate;
+        if (status !== undefined) patch.status = status;
+        if (notes !== undefined) patch.notes = notes;
+        if (stageDueDates !== undefined) patch.stageDueDates = stageDueDates;
+        ctx.bookings.updateBooking(id, patch);
+        return { ok: true as const };
+      },
+    }),
+
+    add_traveller: tool({
+      description:
+        "Tambahkan seorang traveller ke booking yang sudah ada. Hanya nama panggilan. Checklist dokumen traveller " +
+        "diisi otomatis dari paket. Cari id booking dengan list_bookings dulu. Setelah berhasil, tunjukkan id-nya.",
+      inputSchema: z.object({
+        bookingId,
+        nickname: z.string().min(1).max(100).describe("Nama panggilan traveller"),
+        relation: z.string().max(100).optional().describe("Hubungan dengan pelanggan"),
+        notes: z.string().max(500).optional().describe("Catatan traveller"),
+      }),
+      execute: async ({ bookingId: bid, nickname, relation, notes }) => {
+        if (!ctx.bookings.get(bid)) return bookingNotFound(bid);
+        const id = ctx.bookings.addTraveller(bid, { nickname, relation, notes });
+        return { ok: true as const, id };
+      },
+    }),
+
+    update_traveller: tool({
+      description:
+        "Ubah data traveller yang sudah ada. Isi hanya field yang berubah. Cari id-nya lewat booking_detail dulu.",
+      inputSchema: z.object({
+        id: travellerId,
+        nickname: z.string().min(1).max(100).optional().describe("Nama panggilan baru"),
+        relation: z.string().max(100).optional().describe("Hubungan baru"),
+        notes: z.string().max(500).optional().describe("Catatan baru"),
+      }),
+      execute: async ({ id, nickname, relation, notes }) => {
+        if (!findTraveller(ctx.bookings, id)) return travellerNotFound(id);
+        const patch: Parameters<BookingStore["updateTraveller"]>[1] = {};
+        if (nickname !== undefined) patch.nickname = nickname;
+        if (relation !== undefined) patch.relation = relation;
+        if (notes !== undefined) patch.notes = notes;
+        ctx.bookings.updateTraveller(id, patch);
+        return { ok: true as const };
+      },
+    }),
+
+    set_checklist_item: tool({
+      description:
+        "Tandai status satu item checklist dokumen traveller (missing, received, atau expires) dan tanggal berlakunya " +
+        "bila perlu. Cari id-nya lewat booking_detail dulu.",
+      inputSchema: z.object({
+        id: checklistId,
+        status: checklistStatus.describe("Status dokumen"),
+        dueDate: dateStr.optional().describe("Tanggal berlaku (YYYY-MM-DD), opsional"),
+      }),
+      execute: async ({ id, status, dueDate }) => {
+        if (!checklistExists(ctx.bookings, id)) return checklistNotFound(id);
+        ctx.bookings.setChecklistItem(id, status, dueDate);
+        return { ok: true as const };
+      },
+    }),
+
+    record_payment: tool({
+      description:
+        "Catat satu pembayaran dari pelanggan untuk booking tertentu. Setelah pembayaran, lunas menjadi true bila " +
+        "total pembayaran mencapai total yang disepakati. Cari id booking dengan list_bookings dulu.",
+      inputSchema: z.object({
+        bookingId,
+        amount: money.describe("Jumlah pembayaran"),
+        datePaid: dateStr.describe("Tanggal bayar (YYYY-MM-DD)"),
+        note: z.string().max(500).optional().describe("Catatan pembayaran"),
+      }),
+      execute: async ({ bookingId: bid, amount, datePaid, note }) => {
+        if (!ctx.bookings.get(bid)) return bookingNotFound(bid);
+        const id = ctx.bookings.recordPayment(bid, { amount, datePaid, note });
+        return { ok: true as const, id, lunas: ctx.bookings.isLunas(bid) };
+      },
+    }),
+
+    list_bookings: tool({
+      description:
+        "Daftar booking pelanggan. Saring dengan not_lunas (belum lunas), documents_missing (ada dokumen kurang), " +
+        "stage_due_within (ada jadwal pembayaran jatuh tempo dalam N hari), departing_within (berangkat dalam N hari), " +
+        "atau status. Pakai sebelum memperbarui, menambah traveller, atau menghapus untuk mendapatkan id-nya.",
+      inputSchema: z.object({
+        status: bookingStatus.optional().describe("Saring berdasarkan status"),
+        not_lunas: looseBoolean.optional().describe("true = hanya yang belum lunas"),
+        documents_missing: looseBoolean.optional().describe("true = hanya yang masih ada dokumen kurang"),
+        stage_due_within: z.coerce.number().int().min(0).optional().describe("Ada jadwal pembayaran jatuh tempo dalam N hari"),
+        departing_within: z.coerce.number().int().min(0).optional().describe("Berangkat dalam N hari"),
+      }),
+      execute: async ({ status, not_lunas, documents_missing, stage_due_within, departing_within }) => ({
+        ok: true as const,
+        items: ctx.bookings.list({
+          status,
+          notLunas: not_lunas,
+          documentsMissing: documents_missing,
+          stageDueWithinDays: stage_due_within,
+          departingWithinDays: departing_within,
+        }),
+      }),
+    }),
+
+    booking_detail: tool({
+      description:
+        "Baca detail lengkap satu booking: data booking, traveller beserta checklist dokumen, jadwal pembayaran, dan " +
+        "daftar pembayaran. Cari id-nya dengan list_bookings dulu.",
+      inputSchema: z.object({ id: bookingId }),
+      execute: async ({ id }) => {
+        const detail = ctx.bookings.get(id);
+        if (!detail) return bookingNotFound(id);
+        return { ok: true as const, detail };
+      },
+    }),
+
+    delete_booking: tool({
+      description:
+        "Hapus satu booking beserta traveller, checklist, jadwal pembayaran, dan pembayarannya. Hanya pemilik yang " +
+        "boleh; bagi helper akan ditolak. Cari id-nya dengan list_bookings dulu.",
+      inputSchema: z.object({ id: bookingId }),
+      execute: async ({ id }) => {
+        if (!ctx.isOwner) return { ok: false as const, error: "Hapus booking hanya untuk pemilik" };
+        if (!ctx.bookings.get(id)) return bookingNotFound(id);
+        ctx.bookings.deleteBooking(id);
+        return { ok: true as const };
+      },
+    }),
+
+    remove_traveller: tool({
+      description:
+        "Hapus satu traveller beserta checklist dokumennya. Hanya pemilik yang boleh; bagi helper akan ditolak. " +
+        "Cari id-nya lewat booking_detail dulu.",
+      inputSchema: z.object({ id: travellerId }),
+      execute: async ({ id }) => {
+        if (!ctx.isOwner) return { ok: false as const, error: "Hapus traveller hanya untuk pemilik" };
+        if (!findTraveller(ctx.bookings, id)) return travellerNotFound(id);
+        ctx.bookings.removeTraveller(id);
         return { ok: true as const };
       },
     }),
