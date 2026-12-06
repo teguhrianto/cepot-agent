@@ -129,6 +129,60 @@ export const MIGRATIONS: string[] = [
      created_at INTEGER NOT NULL,
      updated_at INTEGER NOT NULL
    );`,
+  // v7: customer records — bookings with travellers, a per-traveller document checklist, payment stages and payments
+  `CREATE TABLE bookings (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     nickname TEXT NOT NULL,
+     package TEXT NOT NULL,
+     agreed_total INTEGER NOT NULL,
+     departure_date TEXT,
+     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'done', 'cancelled')),
+     notes TEXT NOT NULL DEFAULT '',
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE TABLE travellers (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     booking_id INTEGER NOT NULL,
+     nickname TEXT NOT NULL,
+     relation TEXT NOT NULL DEFAULT '',
+     notes TEXT NOT NULL DEFAULT '',
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX travellers_booking ON travellers (booking_id, id);
+   CREATE TABLE traveller_checklist (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     traveller_id INTEGER NOT NULL,
+     key TEXT NOT NULL,
+     label TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'missing' CHECK (status IN ('missing', 'received', 'expires')),
+     due_date TEXT,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX traveller_checklist_traveller ON traveller_checklist (traveller_id, id);
+   CREATE TABLE payment_stages (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     booking_id INTEGER NOT NULL,
+     key TEXT NOT NULL,
+     label TEXT NOT NULL,
+     amount INTEGER NOT NULL DEFAULT 0,
+     due_date TEXT,
+     is_override INTEGER NOT NULL DEFAULT 0,
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX payment_stages_booking ON payment_stages (booking_id, id);
+   CREATE TABLE payments (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     booking_id INTEGER NOT NULL,
+     amount INTEGER NOT NULL,
+     date_paid TEXT NOT NULL,
+     note TEXT NOT NULL DEFAULT '',
+     created_at INTEGER NOT NULL,
+     updated_at INTEGER NOT NULL
+   );
+   CREATE INDEX payments_booking ON payments (booking_id, id);`,
 ];
 
 /**

@@ -136,8 +136,8 @@ describe("ContentItemStore", () => {
 describe("migration v6", () => {
   it("brings the schema to version 6 and creates content_items", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(6);
-      expect(runMigrations(state.storage)).toBe(6);
+      expect(runMigrations(state.storage)).toBe(7);
+      expect(runMigrations(state.storage)).toBe(7);
       expect(
         state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'content_items'").one().n,
       ).toBe(1);
@@ -147,9 +147,12 @@ describe("migration v6", () => {
   it("adds content_items when upgrading from version 5", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
       state.storage.sql.exec("DROP TABLE content_items");
+      for (const t of ["payments", "payment_stages", "traveller_checklist", "travellers", "bookings"]) {
+        state.storage.sql.exec(`DROP TABLE IF EXISTS ${t}`);
+      }
       state.storage.sql.exec("UPDATE schema_version SET version = 5");
       expect(runMigrations(state.storage, MIGRATIONS.slice(0, 5))).toBe(5);
-      expect(runMigrations(state.storage)).toBe(6);
+      expect(runMigrations(state.storage)).toBe(7);
       expect(
         state.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'content_items'").one().n,
       ).toBe(1);
