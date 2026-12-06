@@ -50,6 +50,16 @@ export const COPY = {
   cancelled: "Dibatalkan",
   chosen: (question: string, option: string) => `${COPY.question(question)}\n\nDipilih: <b>${escapeHtml(option)}</b>`,
 
+  // Draft buttons (HTML)
+  draftSchedule: "📅 Simpan ke kalender",
+  draftRewrite: "✍️ Tulis ulang",
+  draftSofter: "🌿 Lebih soft",
+  scheduleAsk: (id: number) => `Kirim tanggal untuk menjadwalkan konten #${id} (format YYYY-MM-DD, mis. 2026-12-07).`,
+  scheduledOn: (id: number, date: string) => `✅ Konten #${id} dijadwalkan untuk ${escapeHtml(date)}.`,
+  rewriteInstruction: "Tulis ulang dengan gaya yang berbeda.",
+  softerInstruction: "Buat lebih soft.",
+  nothingToRewrite: "Tidak ada pesan sebelumnya untuk ditulis ulang.",
+
   // Commands (HTML)
   ownerOnly: "Maaf, hanya pemilik Cepot yang bisa mengubah model 🙏",
   unknownCommand: "Perintah itu belum dikenal. Ketik /help untuk melihat daftar perintah.",
@@ -189,6 +199,16 @@ export const COPY_EN: Copy = {
   resetDone: "✅ This conversation's history is deleted.",
   cancelled: "Cancelled",
   chosen: (question: string, option: string) => `${questionEn(question)}\n\nChosen: <b>${escapeHtml(option)}</b>`,
+
+  // Draft buttons (HTML)
+  draftSchedule: "📅 Save to calendar",
+  draftRewrite: "✍️ Rewrite",
+  draftSofter: "🌿 Softer",
+  scheduleAsk: (id: number) => `Send the date to schedule content #${id} (YYYY-MM-DD, e.g. 2026-12-07).`,
+  scheduledOn: (id: number, date: string) => `✅ Content #${id} scheduled for ${escapeHtml(date)}.`,
+  rewriteInstruction: "Rewrite this with a different style.",
+  softerInstruction: "Make it softer.",
+  nothingToRewrite: "There is no earlier message to rewrite.",
 
   // Commands (HTML)
   ownerOnly: "Sorry, only Cepot's owner can change the model 🙏",

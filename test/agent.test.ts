@@ -416,4 +416,51 @@ describe("CepotAgent", () => {
       });
     });
   });
+
+  describe("draft buttons", () => {
+    it("attaches schedule/rewrite/softer buttons after a save_idea turn", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const tg = fakeTelegram();
+        useFakes(agent, state, {
+          model: [
+            { toolCalls: [{ name: "save_idea", input: { format: "carousel", angle: "storytelling", draft: "Raudhah" } }] },
+            { text: "✅ Ide disimpan dengan ID 1." },
+          ],
+          telegram: tg,
+        });
+        const u = textUpdate(1, "simpan ide: carousel storytelling tentang Raudhah");
+        received(state, u.updateId);
+        await agent.handleTurn(u);
+        const data = tg.sent.at(-1)!.buttons!.flat().map((b) => b.data);
+        expect(data).toContain("draft:1:schedule");
+        expect(data).toContain("draft:1:rewrite");
+        expect(data).toContain("draft:1:softer");
+      });
+    });
+
+    it("captures the next text as the schedule date after the schedule button", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        const tg = fakeTelegram();
+        useFakes(agent, state, {
+          model: [
+            { toolCalls: [{ name: "save_idea", input: { format: "carousel", angle: "storytelling", draft: "Raudhah" } }] },
+            { text: "✅ Ide disimpan dengan ID 1." },
+          ],
+          telegram: tg,
+        });
+        const u = textUpdate(1, "simpan ide: carousel storytelling tentang Raudhah");
+        received(state, u.updateId);
+        await agent.handleTurn(u);
+        await agent.handleButton({ kind: "button", updateId: 2, chatId: OWNER, chatType: "private", fromId: OWNER, messageId: 1001, callbackQueryId: "cb", data: "draft:1:schedule" });
+        const d = textUpdate(3, "2026-12-06");
+        received(state, d.updateId);
+        await agent.handleTurn(d);
+        const row = state.storage.sql
+          .exec<{ status: string; scheduled_date: string }>("SELECT status, scheduled_date FROM content_items WHERE id = 1")
+          .one();
+        expect(row.status).toBe("scheduled");
+        expect(row.scheduled_date).toBe("2026-12-06");
+      });
+    });
+  });
 });
