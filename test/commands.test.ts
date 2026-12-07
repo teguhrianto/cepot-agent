@@ -7,6 +7,7 @@ import { handleCommand } from "../src/agent/commands";
 import { OnboardingStore } from "../src/agent/onboarding";
 import { BrandStore } from "../src/brand/store";
 import { ContentItemStore } from "../src/content/store";
+import { BookingStore } from "../src/customer/store";
 import type { CepotConfig } from "../src/config";
 import { HistoryStore } from "../src/history/store";
 import { MemoryStore } from "../src/memory/store";
@@ -63,6 +64,7 @@ async function withCtx(
         pack: loadPack(config.pack),
         brand: new BrandStore(sql, () => NOW),
         content: new ContentItemStore(sql, () => NOW),
+        bookings: new BookingStore(sql, loadPack(config.pack), () => NOW),
         onboarding: new OnboardingStore(sql),
         now: () => NOW,
       });
@@ -119,6 +121,45 @@ describe("handleCommand", () => {
   it("answers unknown commands", async () => {
     await withCtx((run) => {
       expect(run("/xyz")?.html).toBe(COPY.unknownCommand);
+    });
+  });
+
+  describe("/bookings", () => {
+    it("lists active bookings with package, departure, lunas and missing-document count", async () => {
+      await withCtx((run, { sql }) => {
+        const bookings = new BookingStore(sql, loadPack("umroh-consultant"), () => NOW);
+        const active = bookings.addBooking({
+          nickname: "Kel. Bu A",
+          package: "Umroh Plus",
+          agreedTotal: 10_000_000,
+          departureDate: "2027-03-15",
+          travellers: [{ nickname: "Bu A" }],
+        });
+        bookings.recordPayment(active, { amount: 10_000_000, datePaid: "2026-12-01" });
+        bookings.addBooking({ nickname: "Kel. Selesai", package: "Umroh Plus", agreedTotal: 1, departureDate: "2027-01-01", status: "done" });
+
+        const html = run("/bookings")!.html;
+        expect(html).toContain(COPY.bookingsHeader);
+        expect(html).toContain("Kel. Bu A");
+        expect(html).toContain("Umroh Plus");
+        expect(html).toContain("2027-03-15");
+        expect(html).toContain("Lunas");
+        expect(html).toContain("7 dokumen kurang");
+        expect(html).not.toContain("Kel. Selesai");
+      });
+    });
+
+    it("shows an empty message when there are no active bookings", async () => {
+      await withCtx((run) => {
+        expect(run("/bookings")!.html).toBe(COPY.bookingsEmpty);
+      });
+    });
+
+    it("uses English copy when the language is en", async () => {
+      await withCtx((run) => {
+        const res = run("/bookings", "owner", { ...baseConfig, language: "en" })!;
+        expect(res.html).toBe(COPY_EN.bookingsEmpty);
+      });
     });
   });
 

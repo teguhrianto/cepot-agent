@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import type { CepotAgent, ContinuePayload } from "../src/agent/cepot-agent";
 import { COPY } from "../src/agent/copy";
 import { BrandStore } from "../src/brand/store";
+import { BookingStore } from "../src/customer/store";
 import { MIGRATIONS, runMigrations } from "../src/db/migrations";
 import { MemoryStore } from "../src/memory/store";
 import { PROFILES } from "../src/models/profiles";
@@ -24,8 +25,8 @@ const LONG_REPLY = "A".repeat(3000) + "\n" + "B".repeat(3000);
 describe("migrations", () => {
   it("are idempotent and create processed_updates", async () => {
     await runInDurableObject(stub(), async (_agent: CepotAgent, state) => {
-      expect(runMigrations(state.storage)).toBe(6);
-      expect(runMigrations(state.storage)).toBe(6);
+      expect(runMigrations(state.storage)).toBe(7);
+      expect(runMigrations(state.storage)).toBe(7);
       expect(count(state, "SELECT COUNT(*) AS n FROM processed_updates")).toBe(0);
     });
   });
@@ -413,6 +414,25 @@ describe("CepotAgent", () => {
         agent.switchPack("umroh-consultant");
         expect(storedPack(state)).toBe("umroh-consultant");
         expect(count(state, "SELECT COUNT(*) AS n FROM messages")).toBe(0);
+      });
+    });
+
+    it("seeds a new booking from the new pack's checklist after a switch", async () => {
+      await runInDurableObject(stub(), async (agent: CepotAgent, state) => {
+        useFakes(agent, state);
+        const bookings = (agent as unknown as { bookings: BookingStore }).bookings;
+        // The general pack has no checklist; the umroh pack does.
+        expect(loadPack("general").checklist).toHaveLength(0);
+        agent.switchPack("umroh-consultant");
+        const id = bookings.addBooking({
+          nickname: "B",
+          package: "P",
+          agreedTotal: 1,
+          departureDate: "2027-03-15",
+          travellers: [{ nickname: "X" }],
+        });
+        const traveller = bookings.get(id)!.travellers[0]!;
+        expect(traveller.checklist).toHaveLength(loadPack("umroh-consultant").checklist.length);
       });
     });
   });

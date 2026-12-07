@@ -70,6 +70,7 @@ export const COPY = {
     "/forget &lt;id&gt; - hapus satu memori\n" +
     "/usage - pemakaian model hari ini\n" +
     "/calendar - konten terjadwal minggu ini\n" +
+    "/bookings - daftar booking aktif\n" +
     "/model - lihat atau ubah model\n" +
     "/profile - lihat atau ubah profil routing\n" +
     "/packs - lihat atau ubah paket\n" +
@@ -97,6 +98,17 @@ export const COPY = {
     const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
     const head = `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""}`;
     return `${head} — ${escapeHtml(snippet || "(tanpa judul)")}`;
+  },
+
+  // Bookings (HTML)
+  bookingsHeader: "🧳 Booking aktif:",
+  bookingsEmpty: "Belum ada booking aktif.",
+  bookingsLine: (nickname: string, pkg: string, departure: string | null, lunas: boolean, missing: number) => {
+    const head = `• ${escapeHtml(nickname)} — ${escapeHtml(pkg)}`;
+    const when = departure ? ` · ${escapeHtml(departure)}` : "";
+    const pay = lunas ? "Lunas" : "Belum lunas";
+    const docs = missing > 0 ? ` · ${missing} dokumen kurang` : " · dokumen lengkap";
+    return `${head}${when} — ${pay}${docs}`;
   },
   modelHeader: "🤖 Model per peran:",
   modelRoleLine: (role: string, specs: string[]) =>
@@ -220,6 +232,7 @@ export const COPY_EN: Copy = {
     "/forget &lt;id&gt; - delete one memory\n" +
     "/usage - today's model usage\n" +
     "/calendar - content scheduled this week\n" +
+    "/bookings - list active bookings\n" +
     "/model - show or change the model\n" +
     "/profile - show or change the routing profile\n" +
     "/packs - show or change the pack\n" +
@@ -247,6 +260,17 @@ export const COPY_EN: Copy = {
     const snippet = draft.length > 60 ? `${draft.slice(0, 57)}…` : draft;
     const head = `• ${escapeHtml(date)} — ${escapeHtml(format)}${pillar ? ` · ${escapeHtml(pillar)}` : ""}`;
     return `${head} — ${escapeHtml(snippet || "(no title)")}`;
+  },
+
+  // Bookings (HTML)
+  bookingsHeader: "🧳 Active bookings:",
+  bookingsEmpty: "No active bookings yet.",
+  bookingsLine: (nickname: string, pkg: string, departure: string | null, lunas: boolean, missing: number) => {
+    const head = `• ${escapeHtml(nickname)} — ${escapeHtml(pkg)}`;
+    const when = departure ? ` · ${escapeHtml(departure)}` : "";
+    const pay = lunas ? "Paid" : "Unpaid";
+    const docs = missing > 0 ? ` · ${missing} documents missing` : " · documents complete";
+    return `${head}${when} — ${pay}${docs}`;
   },
   modelHeader: "🤖 Model per role:",
   modelRoleLine: (role: string, specs: string[]) =>
